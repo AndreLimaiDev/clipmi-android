@@ -63,8 +63,27 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
+/**
+ * Windows: koneksi HTTP Java (HttpClient/NIO) membuat soket internal di folder TEMP. Bila path-nya memuat nama pengguna
+ * bersepasi atau path pendek (misalnya "BWA - IT", TEMP = C:/Users/BWA-IT~1/...), soket gagal ("Unable to establish
+ * loopback connection") dan semua koneksi internet aplikasi gagal. Dipakai folder tanpa nama pengguna:
+ * ProgramData/ClipMI/tmp, lalu Public/ClipMI/tmp. Harus sebelum koneksi pertama; -Djdk.net.unixdomain.tmpdir menimpa.
+ */
+private fun fixSocketTempDir() {
+    if (!System.getProperty("os.name").lowercase().contains("win") || System.getProperty("jdk.net.unixdomain.tmpdir") != null) return
+    val candidates = listOfNotNull(
+        System.getenv("ProgramData")?.let { File(File(it, "ClipMI"), "tmp") },
+        System.getenv("PUBLIC")?.let { File(File(it, "ClipMI"), "tmp") },
+    )
+    val dir = candidates.firstOrNull { dir ->
+        !dir.path.contains(' ') && !dir.path.contains('~') && runCatching { dir.mkdirs(); dir.isDirectory && dir.canWrite() }.getOrDefault(false)
+    } ?: return
+    System.setProperty("jdk.net.unixdomain.tmpdir", dir.path)
+}
+
 /** ClipMI desktop (Windows/Mac): layar yang sama dengan ClipMI iOS, navigasi utama di samping. */
 fun main(args: Array<String>) {
+    fixSocketTempDir()
     // Windows: Skia lewat OpenGL, bukan DirectX. Dengan DirectX, gambar video pratinjau (gambar besar yang berganti
     // 24–30 kali per detik) sesekali tampil dengan lapisan warna hijau/biru. -Dskiko.renderApi tetap bisa menimpa.
     // Mac tanpa Metal (misalnya MacBook Pro 2011 dengan Intel HD 3000, macOS baru lewat OpenCore): OpenGL juga.

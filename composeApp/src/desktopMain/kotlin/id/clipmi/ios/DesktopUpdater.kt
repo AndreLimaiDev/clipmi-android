@@ -165,16 +165,23 @@ object DesktopUpdater {
 
     private fun install(file: File) {
         if (windows) {
-            // Pemasang dijalankan PowerShell tersembunyi setelah ClipMI ditutup (file aplikasi tidak sedang dipakai),
-            // lalu ClipMI dibuka lagi. Per pengguna: tanpa izin administrator.
+            // Pemasang dijalankan skrip PowerShell tersembunyi setelah ClipMI ditutup (file aplikasi tidak sedang dipakai),
+            // lalu ClipMI dibuka lagi. Per pengguna: tanpa izin administrator. Skrip ditulis ke file (.ps1): tanda kutip
+            // di dalam argumen -Command hilang saat diteruskan Java ke Windows, sehingga path berspasi (nama pengguna
+            // "BWA - IT") terpecah dan msiexec hanya menampilkan bantuan (1.0.0).
             val exe = ProcessHandle.current().info().command().orElse(null)?.takeIf { it.endsWith("ClipMI.exe", ignoreCase = true) }
-            fun quoted(path: String) = "'" + path.replace("'", "''") + "'"
+            fun quoted(text: String) = "'" + text.replace("'", "''") + "'"
+            val msi = file.absoluteFile.path
+            val log = File(file.parentFile, "install.log").absoluteFile.path
             val script = buildString {
-                append("Start-Sleep -Seconds 2; ")
-                append("Start-Process msiexec.exe -ArgumentList ${quoted("/i \"${file.path}\" /passive /norestart")} -Wait; ")
-                if (exe != null) append("Start-Process ${quoted(exe)}")
+                appendLine("Start-Sleep -Seconds 2")
+                appendLine("Start-Process -FilePath 'msiexec.exe' -ArgumentList ${quoted("/i \"$msi\" /passive /norestart /l*v \"$log\"")} -Wait")
+                if (exe != null) appendLine("Start-Process -FilePath ${quoted(exe)}")
             }
-            ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", script).start()
+            val ps1 = File(file.parentFile, "install.ps1")
+            // UTF-8 dengan BOM: PowerShell 5.1 membaca path non-ASCII dengan benar.
+            ps1.writeBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + script.toByteArray(Charsets.UTF_8))
+            ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ps1.absolutePath).start()
             exitProcess(0)
         } else {
             ProcessBuilder("open", file.path).start()
