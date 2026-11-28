@@ -40,3 +40,4 @@ iosApp/*.ipa
 
 # Python (uji lokal modul iOS)
 __pycache__/
+composeApp/desktop-icons/clipmi.icns

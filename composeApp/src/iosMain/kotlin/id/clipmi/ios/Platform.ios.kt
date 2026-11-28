@@ -87,3 +87,9 @@ actual fun directorySize(path: String): Long = allFiles(path).sumOf { fileSize("
 @OptIn(ExperimentalForeignApi::class)
 actual fun freeSpace(path: String): Long =
     (NSFileManager.defaultManager.attributesOfFileSystemForPath(path, null)?.get(platform.Foundation.NSFileSystemFreeSize) as? NSNumber)?.longLongValue ?: 0L
+
+/** VideoToolbox (encoder hardware iPhone): nv12 dulu, lalu yuv420p. */
+actual fun videoEncoders(): List<List<String>> = listOf(
+    listOf("-c:v", "h264_videotoolbox", "-pix_fmt", "nv12"),
+    listOf("-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p"),
+)

@@ -162,7 +162,7 @@ private val TABS = listOf(
  * subtitle libass, baris putar, lalu panel tab di bawah. Setiap perubahan langsung tersimpan dan bisa diurungkan.
  */
 @Composable
-actual fun ClipEditorScreen(repo: Repository, renders: Renders, clipId: Long, onBack: () -> Unit, onEditStyle: (caption: Boolean, id: Long) -> Unit) {
+fun ClipEditorScreen(repo: Repository, renders: Renders, clipId: Long, onBack: () -> Unit, onEditStyle: (caption: Boolean, id: Long) -> Unit) {
     // Scope aplikasi (bukan layar): penyimpanan terakhir tetap selesai walau editor sudah ditutup.
     val scope = renders.scope
     // null = sedang dimuat; Result.failure = tidak bisa dibuka.

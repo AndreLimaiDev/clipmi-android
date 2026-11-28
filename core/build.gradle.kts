@@ -8,7 +8,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val iosEnabled = System.getProperty("os.name").startsWith("Mac") || providers.gradleProperty("clipmi.ios").isPresent
+// iOS ikut di Mac, kecuali build desktop saja (CI paket .dmg tidak butuh Kotlin/Native).
+val iosEnabled = (System.getProperty("os.name").startsWith("Mac") && !providers.gradleProperty("clipmi.desktop").isPresent) ||
+    providers.gradleProperty("clipmi.ios").isPresent
 
 kotlin {
     jvm {

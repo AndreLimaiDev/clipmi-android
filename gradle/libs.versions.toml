@@ -54,6 +54,9 @@ cmp-foundation = { module = "org.jetbrains.compose.foundation:foundation", versi
 cmp-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 cmp-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMultiplatformMaterial3" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+# OpenCV (deteksi wajah desktop, model MediaPipe yang sama dengan Android lewat modul dnn).
+opencv-desktop = { module = "org.openpnp:opencv", version = "4.9.0-0" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

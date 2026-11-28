@@ -547,10 +547,7 @@ class IosRenderer(private val repo: Repository, val engine: MediaEngine) {
         /** Ukuran judul klasik di sampul (sama dengan Android). */
         const val COVER_TITLE_SIZE = 92
 
-        /** VideoToolbox (encoder hardware iPhone): nv12 dulu, lalu yuv420p. */
-        val ENCODERS = listOf(
-            listOf("-c:v", "h264_videotoolbox", "-pix_fmt", "nv12"),
-            listOf("-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p"),
-        )
+        /** Encoder H.264 yang dicoba berurutan (iPhone: VideoToolbox; desktop: hardware bila ada, lalu libx264). */
+        val ENCODERS get() = videoEncoders()
     }
 }

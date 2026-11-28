@@ -12,8 +12,12 @@ plugins {
     alias(libs.plugins.room)
 }
 
-val iosEnabled = System.getProperty("os.name").startsWith("Mac") || providers.gradleProperty("clipmi.ios").isPresent
+// iOS ikut di Mac, kecuali build desktop saja (CI paket .dmg tidak butuh Kotlin/Native).
+val iosEnabled = (System.getProperty("os.name").startsWith("Mac") && !providers.gradleProperty("clipmi.desktop").isPresent) ||
+    providers.gradleProperty("clipmi.ios").isPresent
 val androidEnabled = !providers.gradleProperty("clipmi.coreOnly").isPresent
+// Desktop (Windows/Mac, JVM): -Pclipmi.desktop.
+val desktopEnabled = providers.gradleProperty("clipmi.desktop").isPresent
 
 if (androidEnabled) {
     apply(plugin = "com.android.kotlin.multiplatform.library")
@@ -30,6 +34,7 @@ kotlin {
         iosArm64()
         iosSimulatorArm64()
     }
+    if (desktopEnabled) jvm("desktop")
 
     sourceSets {
         commonMain {
@@ -45,6 +50,13 @@ kotlin {
                 }
             }
         }
+        if (desktopEnabled) {
+            getByName("desktopMain") {
+                dependencies {
+                    implementation(libs.sqlite.bundled)
+                }
+            }
+        }
     }
 }
 
@@ -54,6 +66,7 @@ room {
 
 dependencies {
     if (androidEnabled) add("kspAndroid", libs.room.compiler)
+    if (desktopEnabled) add("kspDesktop", libs.room.compiler)
     if (iosEnabled) {
         add("kspIosArm64", libs.room.compiler)
         add("kspIosSimulatorArm64", libs.room.compiler)

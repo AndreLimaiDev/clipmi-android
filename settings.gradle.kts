@@ -23,4 +23,7 @@ include(":core")
 include(":shared")
 include(":ui")
 if (!providers.gradleProperty("clipmi.coreOnly").isPresent) include(":app")
-if (System.getProperty("os.name").startsWith("Mac") || providers.gradleProperty("clipmi.ios").isPresent) include(":composeApp")
+// composeApp = aplikasi iOS dan desktop (Windows/Mac). Desktop: -Pclipmi.desktop (Windows) atau macOS.
+if (System.getProperty("os.name").startsWith("Mac") || providers.gradleProperty("clipmi.ios").isPresent ||
+    providers.gradleProperty("clipmi.desktop").isPresent
+) include(":composeApp")

@@ -34,3 +34,6 @@ expect fun directorySize(path: String): Long
 
 /** Sisa ruang penyimpanan di volume [path], dalam byte. */
 expect fun freeSpace(path: String): Long
+
+/** Argumen encoder H.264 FFmpeg yang dicoba berurutan sampai ada yang berhasil (tiap platform punya pilihan sendiri). */
+expect fun videoEncoders(): List<List<String>>

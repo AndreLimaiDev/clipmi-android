@@ -1,0 +1,146 @@
+# ClipMI desktop: pemasang Windows (.msi) dan Mac Intel (.dmg) dari kode yang sama dengan iOS (composeApp, JVM).
+# Library native (libass, clipmi_desktop, FFmpeg LGPL 8.1.3) dibangun dari tarball resmi yang dicek SHA-256-nya
+# (native/build-desktop.sh), yt-dlp dan deno dari rilis resmi GitHub (native/desktop-tools.sh).
+# Jalan manual (isi versi) atau saat tag desktop-v<versi> di-push. Hasil: artifact ClipMI-<versi>.msi/.dmg + .sha256.
+name: Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versi MAJOR.MINOR.BUILD (MAJOR > 0)"
+        required: true
+        default: "1.0.0"
+  push:
+    tags: ["desktop-v*"]
+
+env:
+  VERSION: ${{ github.event.inputs.version || '' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versi
+        shell: bash
+        run: |
+          v="${VERSION:-${GITHUB_REF_NAME#desktop-v}}"
+          [[ "$v" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]] || { echo "Versi tidak valid: $v"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            make diffutils
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-ffnvcodec-headers mingw-w64-ucrt-x86_64-amf-headers
+
+      - name: Cache native
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: native/out/desktop-windows-x64
+          key: desktop-native-windows-${{ hashFiles('native/build-desktop.sh', 'native/desktop/**', 'app/src/main/cpp/ass_core.*', 'app/src/main/cpp/text_measure_core.*') }}
+
+      - name: Native (libass, clipmi_desktop.dll, FFmpeg LGPL)
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: |
+          export JDK="$(cygpath -u "$JAVA_HOME")"
+          DOWNLOAD=1 SRC="$PWD/native/out/src" BUILD="$PWD/native/out/build-win" bash native/build-desktop.sh
+
+      - name: yt-dlp dan deno
+        shell: bash
+        run: bash native/desktop-tools.sh windows-x64
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Paket .msi
+        shell: bash
+        run: ./gradlew -Pclipmi.desktop -Pclipmi.coreOnly -Pclipmi.desktopVersion="$VERSION" :composeApp:packageMsi --stacktrace
+
+      - name: SHA-256
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp composeApp/build/compose/binaries/main/msi/ClipMI-*.msi "dist/ClipMI-$VERSION.msi"
+          cd dist && sha256sum "ClipMI-$VERSION.msi" | tee "ClipMI-$VERSION.msi.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipMI-windows
+          path: dist/*
+
+  mac:
+    # Intel: MacBook Pro 2011 (macOS 12 lewat OpenCore) dan Mac Intel lain. Mac Apple Silicon menjalankannya lewat Rosetta.
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versi
+        run: |
+          v="${VERSION:-${GITHUB_REF_NAME#desktop-v}}"
+          [[ "$v" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]] || { echo "Versi tidak valid: $v"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Alat build
+        run: brew install meson ninja nasm pkgconf
+
+      - name: Cache native
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: native/out/desktop-mac-x64
+          key: desktop-native-mac-x64-${{ hashFiles('native/build-desktop.sh', 'native/desktop/**', 'app/src/main/cpp/ass_core.*', 'app/src/main/cpp/text_measure_core.*') }}
+
+      - name: Native (libass, libclipmi_desktop.dylib, FFmpeg LGPL)
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        run: DOWNLOAD=1 bash native/build-desktop.sh
+
+      - name: yt-dlp dan deno
+        run: bash native/desktop-tools.sh macos-x64
+
+      - name: Ikon .icns
+        run: |
+          set -euo pipefail
+          set=/tmp/clipmi.iconset
+          mkdir -p "$set"
+          src=iosApp/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          for s in 16 32 128 256 512; do
+            sips -z $s $s "$src" --out "$set/icon_${s}x${s}.png" >/dev/null
+            sips -z $((s * 2)) $((s * 2)) "$src" --out "$set/icon_${s}x${s}@2x.png" >/dev/null
+          done
+          iconutil -c icns "$set" -o composeApp/desktop-icons/clipmi.icns
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Paket .dmg
+        run: ./gradlew -Pclipmi.desktop -Pclipmi.coreOnly -Pclipmi.desktopVersion="$VERSION" :composeApp:packageDmg --stacktrace
+
+      - name: SHA-256
+        run: |
+          mkdir -p dist
+          cp composeApp/build/compose/binaries/main/dmg/ClipMI-*.dmg "dist/ClipMI-$VERSION.dmg"
+          cd dist && shasum -a 256 "ClipMI-$VERSION.dmg" | tee "ClipMI-$VERSION.dmg.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipMI-mac-intel
+          path: dist/*

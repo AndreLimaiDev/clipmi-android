@@ -1,0 +1,56 @@
+# Rilis ClipMI desktop (Windows dan Mac)
+
+Pemasang dibuat GitHub Actions (`.github/workflows/desktop.yml`), dari kode yang sama dengan iOS (`composeApp`, JVM).
+
+| Platform | Hasil | Runner | Catatan |
+|---|---|---|---|
+| Windows 10/11 x64 | `ClipMI-<versi>.msi` (±190 MB) | `windows-latest` | dipasang per pengguna di `%LOCALAPPDATA%\ClipMI`, tanpa admin |
+| Mac Intel (macOS 11+) | `ClipMI-<versi>.dmg` | `macos-15-intel` | termasuk MacBook Pro 2011 dengan Monterey (OpenCore); Mac Apple Silicon lewat Rosetta |
+
+Isi paket: runtime Java (dipangkas jlink), font, `clipmi_desktop` (libass), FFmpeg/ffprobe LGPL 8.1.3 buatan sendiri,
+yt-dlp, deno, OpenCV (library platformnya saja), dan `licenses/THIRD-PARTY.txt`.
+
+## Membuat pemasang
+
+Versi desktop terpisah dari versi Android: `MAJOR.MINOR.BUILD`, MAJOR minimal 1 (aturan MSI/DMG).
+
+- **Dari tag** (bisa dari branch mana pun):
+  ```
+  git tag desktop-v1.0.0
+  git push origin desktop-v1.0.0
+  ```
+- **Manual**: Actions › Desktop › Run workflow, isi versi (tombol ini baru muncul setelah workflow ada di `main`).
+
+Hasilnya di halaman run: artifact `ClipMI-windows` (`.msi` + `.sha256`) dan `ClipMI-mac-intel` (`.dmg` + `.sha256`).
+Build pertama ±30–60 menit (FFmpeg dan libass dibangun dari sumber); berikutnya lebih cepat karena hasil native
+di-cache selama `native/build-desktop.sh` dan kode C tidak berubah.
+
+## Membangun di PC ini (Windows)
+
+```
+D:/dev/msys64/usr/bin/env MSYSTEM=UCRT64 CHERE_INVOKING=1 D:/dev/msys64/usr/bin/bash.exe -l native/build-desktop.sh
+LOCAL=1 bash native/desktop-tools.sh windows-x64
+bash scripts/gradle.sh -Pclipmi.desktop -Pclipmi.coreOnly -Pclipmi.desktopVersion=1.0.0 :composeApp:packageMsi
+```
+
+Hasil: `composeApp/build/compose/binaries/main/msi/ClipMI-1.0.0.msi`. `LOCAL=1` menyalin yt-dlp dan deno yang sudah
+ada di PC (tanpa unduhan).
+
+## Memasang
+
+- **Windows**: buka `.msi`. Pemasang belum bertanda tangan, jadi Windows SmartScreen bisa menampilkan "Windows
+  protected your PC": klik **More info › Run anyway**. Versi baru dipasang di atas versi lama (data tetap di
+  `%APPDATA%\id.clipmi.desktop`).
+- **Mac**: buka `.dmg`, seret ClipMI ke Applications. Aplikasi belum bertanda tangan Apple, jadi saat pertama dibuka:
+  klik kanan ClipMI › **Open** › Open. Bila FFmpeg/yt-dlp di dalamnya ditolak Gatekeeper, jalankan sekali di Terminal:
+  ```
+  xattr -dr com.apple.quarantine /Applications/ClipMI.app
+  ```
+  Data di `~/Library/Application Support/id.clipmi.desktop`.
+
+## Catatan
+
+- Grafis: Windows dan Mac tanpa Metal (misalnya Intel HD 3000) memakai OpenGL (`Main.kt`); Mac lain memakai Metal.
+- Encoder video: Windows NVENC/AMF/Media Foundation (hardware, lalu software Microsoft); Mac VideoToolbox.
+- yt-dlp yang diperbarui dari Pengaturan disimpan di `<data>/bin` (folder aplikasi tidak ditulis); "Reset" kembali ke
+  versi bawaan paket.
