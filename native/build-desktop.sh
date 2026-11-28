@@ -102,7 +102,8 @@ step_fribidi() {
     unpack $FRIBIDI
     local dir="$BUILD/$FRIBIDI-desktop"
     rm -rf "$dir"
-    cp -r "$BUILD/$FRIBIDI" "$dir"
+    # -p: waktu file tetap, supaya make tidak menjalankan ulang autoconf (configure tampak lebih tua dari configure.ac).
+    cp -Rp "$BUILD/$FRIBIDI" "$dir"
     (
         cd "$dir"
         make distclean >/dev/null 2>&1 || true
