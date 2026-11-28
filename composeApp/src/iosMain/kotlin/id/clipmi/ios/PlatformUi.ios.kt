@@ -152,3 +152,6 @@ actual fun FileThumbnail(path: String?, modifier: Modifier) {
         }
     }
 }
+
+@Composable
+actual fun AppVersionRow(engine: MediaEngine) = id.clipmi.android.ui.components.SettingsRow("ClipMI iOS", "Versi uji · dipasang lewat sideload")

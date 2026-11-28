@@ -429,7 +429,7 @@ private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: Medi
             SettingsGroup("Aplikasi") {
                 YtDlpRow(engine, downloads)
                 GroupDivider()
-                SettingsRow("ClipMI iOS", "Versi uji · dipasang lewat sideload")
+                AppVersionRow(engine)
             }
         }
     }

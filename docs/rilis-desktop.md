@@ -25,6 +25,26 @@ Hasilnya di halaman run: artifact `ClipMI-windows` (`.msi` + `.sha256`) dan `Cli
 Build pertama ±30–60 menit (FFmpeg dan libass dibangun dari sumber); berikutnya lebih cepat karena hasil native
 di-cache selama `native/build-desktop.sh` dan kode C tidak berubah.
 
+## Menerbitkan (pembaruan dalam aplikasi)
+
+Rilis desktop ada di repo publik `AndreLimaiDev/clipmi-desktop-releases` (bukan `clipmi-releases`: repo itu dibaca
+ClipMI PC Laravel lama). Setelah run CI berhasil:
+
+```
+/d/dev/msys64/ucrt64/bin/python3.exe -I scripts/desktop-release.py <id-run> "Yang baru: ..."
+```
+
+Skrip mengunduh artifact run itu, mencocokkan SHA-256 dengan buatan CI, membuat rilis `v<versi>` berisi .msi dan .dmg
+(catatan rilis memuat baris SHA-256 per file), lalu mengunduh ulang aset yang terbit untuk dicocokkan lagi.
+
+Di aplikasi (`DesktopUpdater`): cek otomatis 8 detik setelah dibuka lalu sekali sehari (hanya aplikasi terpasang),
+Pengaturan › Aplikasi › ClipMI <versi> untuk cek manual. Lembar "ClipMI x tersedia" menampilkan catatan rilis; "Unduh &
+pasang" mengunduh pemasang, memeriksa SHA-256, lalu:
+- Windows: ClipMI ditutup, pemasang .msi berjalan (per pengguna, tanpa admin), ClipMI dibuka lagi.
+- Mac: .dmg dibuka; tutup ClipMI, seret ke Applications (Ganti), buka lagi.
+
+Versi terpasang dibaca dari `jpackage.app-version` (diisi pemasang); saat dijalankan dari Gradle tertulis "desktop".
+
 ## Membangun di PC ini (Windows)
 
 ```

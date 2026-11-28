@@ -44,6 +44,10 @@ class SourcePlayback {
 @Composable
 expect fun SourceVideo(path: String, modifier: Modifier, playback: SourcePlayback? = null)
 
+/** Baris versi aplikasi di Pengaturan › Aplikasi (desktop: cek dan pasang pembaruan). */
+@Composable
+expect fun AppVersionRow(engine: MediaEngine)
+
 /** Tanggal pendek bahasa Indonesia, misalnya "22 Nov". */
 expect fun dayMonth(millis: Long): String
 

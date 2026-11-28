@@ -1,6 +1,11 @@
 package id.clipmi.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +48,7 @@ import id.clipmi.android.ui.theme.ClipMiTheme
 import id.clipmi.ios.App
 import id.clipmi.ios.DesktopBackup
 import id.clipmi.ios.DesktopMediaEngine
+import id.clipmi.ios.DesktopUpdater
 import id.clipmi.ios.DesktopPaths
 import id.clipmi.ios.Repository
 import id.clipmi.ios.writeText
@@ -79,6 +85,7 @@ fun main(args: Array<String>) {
     runCatching { DesktopBackup.applyPending(documents) }
     val engine = DesktopMediaEngine()
     val repository = Repository(openDatabase(documents), documents)
+    DesktopUpdater.startAutoCheck()
     application {
         val state = rememberWindowState(size = DpSize(1280.dp, 840.dp))
         Window(onCloseRequest = ::exitApplication, state = state, title = "ClipMI") {
@@ -89,6 +96,7 @@ fun main(args: Array<String>) {
                 }
                 ActionSheetDialog(engine)
                 DateTimeDialog(engine)
+                UpdateDialog()
             }
         }
     }
@@ -224,3 +232,45 @@ private fun macHasMetal(): Boolean = runCatching {
         value.isNotEmpty() && !value.contains("not supported") && !value.contains("unsupported")
     }
 }.getOrDefault(true)
+
+/** "Pembaruan tersedia": catatan rilis, lalu unduh dan pasang (DesktopUpdater). */
+@Composable
+private fun UpdateDialog() {
+    val updater = DesktopUpdater
+    val release = updater.available ?: return
+    if (!updater.dialogOpen) return
+    val c = ClipMi.colors
+    val busy = updater.progress != null
+    AlertDialog(
+        onDismissRequest = { if (!busy) updater.dialogOpen = false },
+        containerColor = c.card,
+        title = { Text("ClipMI ${release.version} tersedia", color = c.text) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "Versi terpasang: ${updater.installedVersion ?: "pengembangan"}" +
+                        (release.size?.let { " · unduhan ${it / 1_048_576} MB" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = c.textMuted,
+                )
+                if (release.notes.isNotBlank()) Text(release.notes, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                updater.progress?.let { percent ->
+                    LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth(), color = c.accent)
+                    Text("Mengunduh… $percent%", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                }
+                updater.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.accent) }
+                if (DesktopPaths.isWindows && !busy) {
+                    Text("ClipMI akan tertutup sebentar selama pemasangan, lalu terbuka lagi.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                }
+            }
+        },
+        confirmButton = {
+            GhostButton(if (busy) "Mengunduh…" else "Unduh & pasang", onClick = { if (!busy) updater.downloadAndInstall(release) })
+        },
+        dismissButton = {
+            if (!busy) GhostButton("Nanti", onClick = { updater.dialogOpen = false })
+        },
+    )
+}

@@ -201,3 +201,23 @@ private fun Modifier.androidxClickable(onClick: () -> Unit) = this.then(Modifier
 
 actual fun dayMonth(millis: Long): String =
     java.text.SimpleDateFormat("d MMM", java.util.Locale.forLanguageTag("id-ID")).format(java.util.Date(millis))
+
+/** Versi terpasang dan pembaruan dari repo rilis desktop ([DesktopUpdater]). */
+@Composable
+actual fun AppVersionRow(engine: MediaEngine) {
+    val updater = DesktopUpdater
+    val available = updater.available
+    val subtitle = when {
+        updater.progress != null -> "Mengunduh pembaruan… ${updater.progress}%"
+        updater.checking -> "Mengecek pembaruan…"
+        available != null -> "Versi ${available.version} tersedia · ketuk untuk memasang"
+        updater.message != null -> updater.message!!
+        updater.installedVersion == null -> "Dijalankan dari kode (pengembangan) · ketuk untuk cek rilis"
+        else -> "Ketuk untuk cek pembaruan"
+    }
+    id.clipmi.android.ui.components.SettingsRow(
+        "ClipMI " + (updater.installedVersion ?: "desktop"),
+        subtitle,
+        onClick = { if (available != null) updater.dialogOpen = true else updater.check(interactive = true) },
+    )
+}
