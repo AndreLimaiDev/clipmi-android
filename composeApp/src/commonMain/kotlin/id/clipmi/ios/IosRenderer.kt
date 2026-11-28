@@ -181,7 +181,7 @@ class IosRenderer(private val repo: Repository, val engine: MediaEngine) {
             val clip = speakers.ensure(stored, frame) { onProgress(it * 0.3) }
             val (output, cover) = renderFile(clip) { onProgress(if (detect) 0.3 + it * 0.7 else it) }
             val error = saveToPhotos(output, image = false)
-            if (error != null) throw RenderException("Video selesai tetapi gagal disimpan ke Photos: $error")
+            if (error != null) throw RenderException("Video selesai tetapi gagal disimpan: $error")
             // Sampul ikut disimpan, siap dipakai sebagai cover saat mengunggah; gagal di sini tidak menggagalkan render.
             if (cover != null) saveToPhotos(cover, image = true)
             db.clips().find(clipId)?.let {

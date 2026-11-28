@@ -70,6 +70,10 @@ ada di PC (tanpa unduhan).
 
 ## Catatan
 
+- Hasil render disalin ke `~/Videos/ClipMI` (Mac: `~/Movies/ClipMI`), sampul ke `~/Pictures/ClipMI`. Bila Windows
+  Defender "Akses folder terkontrol" aktif, aplikasi baru seperti ClipMI.exe diblokir menulis ke folder itu; salinan
+  lalu disimpan ke `~/ClipMI Desktop/Videos` (atau `Pictures`). Agar tetap di Videos, pengguna mengizinkan ClipMI di
+  Keamanan Windows › Perlindungan virus & ancaman › Perlindungan ransomware › Izinkan aplikasi.
 - Grafis: Windows dan Mac tanpa Metal (misalnya Intel HD 3000) memakai OpenGL (`Main.kt`); Mac lain memakai Metal.
 - Encoder video: Windows NVENC/AMF/Media Foundation (hardware, lalu software Microsoft); Mac VideoToolbox.
 - yt-dlp yang diperbarui dari Pengaturan disimpan di `<data>/bin` (folder aplikasi tidak ditulis); "Reset" kembali ke

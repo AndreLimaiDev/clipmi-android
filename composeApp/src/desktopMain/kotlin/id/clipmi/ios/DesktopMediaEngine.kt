@@ -189,12 +189,36 @@ class DesktopMediaEngine : MediaEngine {
 
     override fun saveImageToPhotos(path: String, listener: SaveListener) = saveCopy(path, "Pictures", listener)
 
+    /**
+     * Salinan hasil ke `~/Videos/ClipMI` (Mac: Movies) atau `~/Pictures/ClipMI`. Bila ditolak, misalnya oleh "Akses
+     * folder terkontrol" Windows Defender yang memblokir aplikasi baru menulis ke Videos/Pictures/Documents, salinan
+     * disimpan ke `~/ClipMI Desktop/<folder>` (tidak dilindungi; `~/ClipMI` milik ClipMI PC lama), sehingga render
+     * tidak gagal. Blokir Defender muncul sebagai NoSuchFileException/AccessDeniedException.
+     */
     private fun saveCopy(path: String, folder: String, listener: SaveListener) {
-        val error = runCatching {
-            val target = File(System.getProperty("user.home"), "$folder/ClipMI").apply { mkdirs() }
-            Files.copy(File(path).toPath(), File(target, File(path).name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        }.exceptionOrNull()?.message
-        listener.finished(error)
+        val source = File(path)
+        val home = System.getProperty("user.home")
+        var error: Throwable? = null
+        for (dir in listOf(File(home, "$folder/ClipMI"), File(home, "ClipMI Desktop/$folder"))) {
+            val result = runCatching {
+                dir.mkdirs()
+                Files.copy(source.toPath(), File(dir, source.name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+            if (result.isSuccess) {
+                listener.finished(null)
+                return
+            }
+            error = error ?: result.exceptionOrNull()
+        }
+        listener.finished(
+            when (error) {
+                is java.nio.file.AccessDeniedException, is java.nio.file.NoSuchFileException ->
+                    "akses ke folder $folder ditolak (Windows Defender: Akses folder terkontrol). Izinkan ClipMI di " +
+                        "Keamanan Windows › Perlindungan virus & ancaman › Perlindungan ransomware › Izinkan aplikasi."
+                null -> null
+                else -> error.message ?: error.toString()
+            },
+        )
     }
 
     // --- Gambar -------------------------------------------------------------------------------------------------------
