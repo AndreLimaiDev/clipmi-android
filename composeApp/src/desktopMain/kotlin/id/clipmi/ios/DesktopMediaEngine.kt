@@ -185,41 +185,10 @@ class DesktopMediaEngine : MediaEngine {
     override fun videoFrame(path: String, seconds: Double, output: String, maxSize: Int): Boolean = DesktopTools.videoFrame(path, seconds, output, maxSize)
 
     /** Desktop: hasil disalin ke folder Video pengguna (ClipMI). */
-    override fun saveVideoToPhotos(path: String, listener: SaveListener) = saveCopy(path, if (DesktopPaths.isMac) "Movies" else "Videos", listener)
+    /** Video dan sampul hasil render ke folder hasil (DesktopSaveFolder), per project. */
+    override fun saveVideoToPhotos(path: String, listener: SaveListener) = listener.finished(DesktopSaveFolder.save(path))
 
-    override fun saveImageToPhotos(path: String, listener: SaveListener) = saveCopy(path, "Pictures", listener)
-
-    /**
-     * Salinan hasil ke `~/Videos/ClipMI` (Mac: Movies) atau `~/Pictures/ClipMI`. Bila ditolak, misalnya oleh "Akses
-     * folder terkontrol" Windows Defender yang memblokir aplikasi baru menulis ke Videos/Pictures/Documents, salinan
-     * disimpan ke `~/ClipMI Desktop/<folder>` (tidak dilindungi; `~/ClipMI` milik ClipMI PC lama), sehingga render
-     * tidak gagal. Blokir Defender muncul sebagai NoSuchFileException/AccessDeniedException.
-     */
-    private fun saveCopy(path: String, folder: String, listener: SaveListener) {
-        val source = File(path)
-        val home = System.getProperty("user.home")
-        var error: Throwable? = null
-        for (dir in listOf(File(home, "$folder/ClipMI"), File(home, "ClipMI Desktop/$folder"))) {
-            val result = runCatching {
-                dir.mkdirs()
-                Files.copy(source.toPath(), File(dir, source.name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            }
-            if (result.isSuccess) {
-                listener.finished(null)
-                return
-            }
-            error = error ?: result.exceptionOrNull()
-        }
-        listener.finished(
-            when (error) {
-                is java.nio.file.AccessDeniedException, is java.nio.file.NoSuchFileException ->
-                    "akses ke folder $folder ditolak (Windows Defender: Akses folder terkontrol). Izinkan ClipMI di " +
-                        "Keamanan Windows › Perlindungan virus & ancaman › Perlindungan ransomware › Izinkan aplikasi."
-                null -> null
-                else -> error.message ?: error.toString()
-            },
-        )
-    }
+    override fun saveImageToPhotos(path: String, listener: SaveListener) = listener.finished(DesktopSaveFolder.save(path))
 
     // --- Gambar -------------------------------------------------------------------------------------------------------
     private fun decode(path: String): Image? = runCatching { Image.makeFromEncoded(File(path).readBytes()) }.getOrNull()
@@ -338,8 +307,8 @@ class DesktopMediaEngine : MediaEngine {
         runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }
     }
 
-    /** Desktop: file ditampilkan di Explorer/Finder untuk dibagikan atau diunggah. */
-    override fun shareFile(path: String) = DesktopFiles.reveal(path)
+    /** Desktop: file ditampilkan di Explorer/Finder (salinan di folder hasil bila ada) untuk diunggah lewat browser. */
+    override fun shareFile(path: String) = DesktopSaveFolder.withVisible(path) { DesktopFiles.reveal(it.path) }
 
     // --- Pengingat jadwal (tahap awal: belum ada notifikasi desktop) ---------------------------------------------------
     override fun scheduleReminders(json: String) = DesktopReminders.schedule(json)

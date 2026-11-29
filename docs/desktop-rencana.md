@@ -70,7 +70,8 @@ Alat dicari di: folder `bin` paket aplikasi, `<data>/bin`, lalu PATH sistem (`ff
 
 - Pratinjau video: FFmpeg mengirim gambar mentah lewat TCP lokal (127.0.0.1), bukan pipe stdout (di Windows pipe proses
   Java hanya ±15 MB/s); ukuran dekode mengikuti tinggi tampilan (anak tangga 360–1080) dan fps asli video. Kelancaran
-  tercatat di `<data>/cache/preview.log`.
+  bisa dicatat ke `<data>/cache/preview.log` untuk diagnosis (`-Pclipmi.previewLog`; di aplikasi terpasang tambahkan
+  `java-options=-Dclipmi.previewLog=1` di `app/ClipMI.cfg`), bawaannya mati.
 - Windows memakai Skia lewat OpenGL (`Main.kt`): dengan DirectX gambar pratinjau sesekali berkedip hijau/biru. Uji
   backend lain: `-Pclipmi.renderApi=DIRECT3D|SOFTWARE`.
 - yt-dlp sekarang butuh runtime JavaScript (deno) untuk tantangan YouTube; di desktop deno perlu ikut dipasang

@@ -419,6 +419,7 @@ private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: Medi
                 SettingsRow("Hasil render", if (done == 0) "Belum ada" else "$done video", onClick = { open(Route.Results) })
                 GroupDivider()
                 SettingsRow("Data & penyimpanan", "Sisa ruang, video sumber per project", onClick = { open(Route.Data) })
+                SaveFolderRow(engine)
                 GroupDivider()
                 SettingsRow("Cadangkan & pulihkan", "Satu file ZIP, sama dengan ClipMI Android", onClick = onBackup)
                 GroupDivider()
@@ -936,7 +937,7 @@ private fun ProjectScreen(
                 }
                 if (segments.isNotEmpty()) item {
                     Text(
-                        "Ketuk kalimat untuk memutar · tahan untuk memilih rentang, membuat klip, atau mengubah teks",
+                        "$tapVerb kalimat untuk memutar · $holdVerb untuk memilih rentang, membuat klip, atau mengubah teks",
                         style = MaterialTheme.typography.bodySmall, color = c.textMuted, modifier = Modifier.padding(start = ScreenGutter, end = ScreenGutter, top = 12.dp),
                     )
                 }
@@ -945,17 +946,33 @@ private fun ProjectScreen(
                     val selected = start != null && segment.sequence in minOf(start, selectEnd ?: start)..maxOf(start, selectEnd ?: start)
                     val now = playback.position
                     val playing = now != null && now >= segment.startTime && now < segment.endTime
+                    val playHere = { if (source != null) playback.play(segment.startTime) else notifier.show("Video sumber belum siap diputar.") }
+                    // Desktop: klik kanan = menu (pengganti tahan), Shift+klik = pilih sampai kalimat ini.
+                    RightClickMenu(
+                        {
+                            buildList {
+                                add(NativeMenuItem("Putar dari sini", "play") { playHere() })
+                                add(NativeMenuItem("Mulai pilih dari sini", "text.cursor") { selectStart = segment.sequence; selectEnd = null })
+                                if (start != null && start != segment.sequence) add(NativeMenuItem("Pilih sampai sini", "text.append") { selectEnd = segment.sequence })
+                                if (start != null) add(NativeMenuItem("Batal pilih", "xmark") { selectStart = null; selectEnd = null })
+                            }
+                        },
+                        Modifier.onShiftClick {
+                            if (start == null) { selectStart = segment.sequence; selectEnd = null } else selectEnd = segment.sequence
+                        },
+                    ) {
                     SegmentRow(
                         segment, needle, selected, playing,
                         onClick = {
                             when {
-                                start == null -> if (source != null) playback.play(segment.startTime) else notifier.show("Video sumber belum siap diputar.")
+                                start == null -> playHere()
                                 selectEnd != null || segment.sequence < start -> { selectStart = segment.sequence; selectEnd = null }
                                 else -> selectEnd = segment.sequence
                             }
                         },
                         onLongClick = { selectStart = segment.sequence; selectEnd = null },
                     )
+                    }
                 }
             }
         }
@@ -1448,7 +1465,7 @@ private fun ClipCard(
         }
         if (clip.render == RenderStatus.Done && !rendering) {
             add(NativeMenuItem("Jadwalkan", "calendar") { onSchedule(clip.id) })
-            add(NativeMenuItem("Bagikan", "square.and.arrow.up") { share() })
+            add(NativeMenuItem(shareFileLabel, "square.and.arrow.up") { share() })
         }
         when (clip.review) {
             ReviewStatus.Candidate -> {
@@ -1473,6 +1490,8 @@ private fun ClipCard(
         left = if (rejected) SwipeAction("Hapus", ClipMiIcons.Trash, c.bad) { confirmDelete = true }
         else SwipeAction("Buang", ClipMiIcons.Close, c.bad) { discard() },
     ) {
+        // Desktop: klik kanan di kartu = menu yang sama dengan ⋯ dan tahan.
+        RightClickMenu({ items }) {
         ClipMiCard(
             Modifier.clip(MaterialTheme.shapes.large).combinedClickable(
                 onClick = { expanded = !expanded },
@@ -1507,6 +1526,7 @@ private fun ClipCard(
             }
             // Diketuk: hook dan alasan lengkap saja.
             if (expanded) clip.hook?.takeIf { it.isNotBlank() }?.let { HookLine(it) }
+        }
         }
     }
 

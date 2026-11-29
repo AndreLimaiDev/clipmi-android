@@ -56,6 +56,7 @@ object ClipMiIcons {
     }
     val Alert by lazy { stroke("M12 8v5M12 16.5v.5", circle(12f, 12f, 9f), width = 2.2f) }
     val Share by lazy { stroke("M12 3v12M7 8l5-5 5 5", "M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6") }
+    val Folder by lazy { stroke("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z") }
     val Download by lazy { stroke("M12 3v12m-5-5 5 5 5-5M5 21h14") }
     val Trash by lazy { stroke("M4 7h16M10 11v6M14 11v6", "M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3") }
     val Copy by lazy {

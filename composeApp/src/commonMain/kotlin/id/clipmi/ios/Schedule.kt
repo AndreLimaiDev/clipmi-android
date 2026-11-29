@@ -1082,6 +1082,15 @@ private fun TargetCard(
     val latest = stats.lastOrNull()
     var expanded by remember(row.id, row.status) { mutableStateOf(false) }
 
+    val menu: List<NativeMenuItem> = buildList {
+        if (pending) add(NativeMenuItem("Lewati akun ini", "forward") { scope.launch { scheduler.markTarget(row.id, TargetStatus.SKIPPED) } })
+        if (published) add(NativeMenuItem(if (row.url == null) "Tambah link" else "Ubah link", "link") { sheet = true })
+        add(NativeMenuItem("Isi statistik manual", "chart.bar") { manual = true })
+        if (!pending) add(NativeMenuItem("Kembalikan ke Menunggu", "arrow.uturn.backward") { scope.launch { scheduler.markTarget(row.id, TargetStatus.PENDING) } })
+    }
+
+    // Desktop: klik kanan di kartu = menu ⋯.
+    RightClickMenu({ menu }) {
     ClipMiCard(onClick = if (published) ({ expanded = !expanded }) else null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AccountDot(account.color, 12.dp)
@@ -1101,24 +1110,22 @@ private fun TargetCard(
                 when (row.status) { TargetStatus.PUBLISHED -> Tone.Good; TargetStatus.SKIPPED -> Tone.Idle; else -> Tone.Warn },
             )
             NativeMenuButton(
-                buildList {
-                    if (pending) add(NativeMenuItem("Lewati akun ini", "forward") { scope.launch { scheduler.markTarget(row.id, TargetStatus.SKIPPED) } })
-                    if (published) add(NativeMenuItem(if (row.url == null) "Tambah link" else "Ubah link", "link") { sheet = true })
-                    add(NativeMenuItem("Isi statistik manual", "chart.bar") { manual = true })
-                    if (!pending) add(NativeMenuItem("Kembalikan ke Menunggu", "arrow.uturn.backward") { scope.launch { scheduler.markTarget(row.id, TargetStatus.PENDING) } })
-                },
+                menu,
                 background = c.card, tint = c.textMuted,
             )
         }
         if (pending) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton(
-                    "Bagikan ke ${Platforms.label(account.platform)}",
+                    if (shareOpensFolder) "Salin caption & buka file" else "Bagikan ke ${Platforms.label(account.platform)}",
                     {
                         clipboard.setText(AnnotatedString(uploadText))
                         val output = s.clip.outputPath?.let { repo.absolute(it) }
                         if (fileOk && output != null) {
-                            notifier.show("Caption & hashtag disalin. Pilih ${Platforms.label(account.platform)} di lembar bagikan.")
+                            notifier.show(
+                                if (shareOpensFolder) "Caption & hashtag disalin. Unggah file dari folder yang terbuka ke ${Platforms.label(account.platform)}."
+                                else "Caption & hashtag disalin. Pilih ${Platforms.label(account.platform)} di lembar bagikan.",
+                            )
                             engine.shareFile(output)
                         } else {
                             notifier.show("File hasil tidak ditemukan. Render ulang klip ini.")
@@ -1172,6 +1179,7 @@ private fun TargetCard(
                 }, size = 32.dp, background = Color.Transparent, border = false)
             }
         }
+    }
     }
     if (sheet) PublishSheet(scheduler, target, editing = !pending, onDone = { sheet = false })
     if (manual) ManualStatsSheet(repo, scheduler, target, onDone = { manual = false })

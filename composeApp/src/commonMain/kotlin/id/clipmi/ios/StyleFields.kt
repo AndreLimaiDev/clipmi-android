@@ -126,6 +126,7 @@ fun FontChoiceRow(label: String, fonts: IosUserFonts, selected: String, onSelect
                 val family = families.getOrPut(key) { captionFontFamily(fonts.dir, key) }
                 Column(
                     Modifier.width(84.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.text else c.panel)
+                        .then(if (user) Modifier.onRightClick { removing = key } else Modifier)
                         .combinedClickable(onClickLabel = text, onLongClick = if (user) ({ removing = key }) else null, onLongClickLabel = if (user) "Hapus font" else null) { onSelect(key) }
                         .padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

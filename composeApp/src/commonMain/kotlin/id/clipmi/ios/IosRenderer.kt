@@ -180,6 +180,8 @@ class IosRenderer(private val repo: Repository, val engine: MediaEngine) {
             val detect = speakers.needsDetection(stored, frame)
             val clip = speakers.ensure(stored, frame) { onProgress(it * 0.3) }
             val (output, cover) = renderFile(clip) { onProgress(if (detect) 0.3 + it * 0.7 else it) }
+            hintCopy(clip, output, cover = false)
+            if (cover != null) hintCopy(clip, cover, cover = true)
             val error = saveToPhotos(output, image = false)
             if (error != null) throw RenderException("Video selesai tetapi gagal disimpan: $error")
             // Sampul ikut disimpan, siap dipakai sebagai cover saat mengunggah; gagal di sini tidak menggagalkan render.
@@ -384,8 +386,18 @@ class IosRenderer(private val repo: Repository, val engine: MediaEngine) {
     }
 
     /** Menyimpan sampul klip ke Photos; null = tersimpan, selain itu pesan gagal. */
-    suspend fun saveCover(clip: ClipEntity, project: ProjectEntity, caption: CaptionStyle, frame: FrameStyle): String? =
-        saveToPhotos(cover(clip, project, caption, frame), image = true)
+    suspend fun saveCover(clip: ClipEntity, project: ProjectEntity, caption: CaptionStyle, frame: FrameStyle): String? {
+        val file = cover(clip, project, caption, frame)
+        hintCopy(clip, file, cover = true)
+        return saveToPhotos(file, image = true)
+    }
+
+    /** Desktop: salinan hasil di `<folder hasil>/<judul project>/<judul klip>[ - sampul].<ext>` (iOS: Photos). */
+    private suspend fun hintCopy(clip: ClipEntity, path: String, cover: Boolean) {
+        val project = db.projects().find(clip.projectId)
+        val name = clip.title.ifBlank { "Klip ${clip.id}" } + (clip.partNumber?.let { " - bagian $it" } ?: "")
+        savedCopyHint(path, project?.title, if (cover) "$name - sampul" else name)
+    }
 
     private fun coverKey(clip: ClipEntity, project: ProjectEntity, spec: ClipSpec): String {
         val parts = listOf(

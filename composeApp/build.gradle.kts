@@ -114,6 +114,8 @@ if (desktopEnabled) {
             mainClass = "id.clipmi.desktop.MainKt"
             // Uji backend grafis Skia: -Pclipmi.renderApi=OPENGL | DIRECT3D | SOFTWARE (bawaan Windows di Main.kt: OPENGL).
             providers.gradleProperty("clipmi.renderApi").orNull?.let { jvmArgs += "-Dskiko.renderApi=$it" }
+            // Catatan kelancaran pratinjau ke <data>/cache/preview.log (diagnosis): -Pclipmi.previewLog
+            if (providers.gradleProperty("clipmi.previewLog").isPresent) jvmArgs += "-Dclipmi.previewLog=1"
             nativeDistributions {
                 targetFormats(TargetFormat.Msi, TargetFormat.Dmg)
                 packageName = "ClipMI"

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -219,5 +220,68 @@ actual fun AppVersionRow(engine: MediaEngine) {
         "ClipMI " + (updater.installedVersion ?: "desktop"),
         subtitle,
         onClick = { if (available != null) updater.dialogOpen = true else updater.check(interactive = true) },
+    )
+}
+
+actual val shareFileLabel: String = "Tampilkan di folder"
+
+actual val shareOpensFolder: Boolean = true
+
+actual val shareFileIcon: androidx.compose.ui.graphics.vector.ImageVector get() = ClipMiIcons.Folder
+
+/** Path singkat untuk ditampilkan: folder pengguna ditulis "~". */
+private fun shortPath(file: java.io.File): String {
+    val home = System.getProperty("user.home")
+    val path = file.absolutePath
+    return if (path.startsWith(home)) "~" + path.removePrefix(home) else path
+}
+
+@Composable
+actual fun savedLocationLabel(): String {
+    val used = DesktopSaveFolder.lastUsed
+    val folder = DesktopSaveFolder.folder
+    return if (used != null && used != folder) "Tersimpan di ${shortPath(used)} (folder ${shortPath(folder)} ditolak Windows)"
+    else "Tersimpan di ${shortPath(folder)}, per project"
+}
+
+actual fun savedCopyHint(path: String, folder: String?, name: String?) = DesktopSaveFolder.hint(path, folder, name)
+
+/** Di bawah pratinjau hasil render: buka folder berisi file, atau putar di pemutar bawaan sistem. */
+@Composable
+actual fun ResultFileActions(engine: MediaEngine, path: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        id.clipmi.android.ui.components.SecondaryButton(
+            "Tampilkan di folder", icon = ClipMiIcons.Folder, modifier = Modifier.weight(1f),
+            onClick = { DesktopSaveFolder.withVisible(path) { DesktopFiles.reveal(it.path) } },
+        )
+        id.clipmi.android.ui.components.SecondaryButton(
+            "Buka", icon = ClipMiIcons.Play, modifier = Modifier.weight(1f),
+            onClick = { DesktopSaveFolder.withVisible(path) { DesktopFiles.openExternally(it.path) } },
+        )
+    }
+}
+
+/** Pengaturan › Data: folder hasil render; ketuk untuk membuka, ⋯ untuk mengganti atau kembali ke bawaan. */
+@Composable
+actual fun SaveFolderRow(engine: MediaEngine) {
+    val folder = DesktopSaveFolder.folder
+    id.clipmi.android.ui.components.GroupDivider()
+    id.clipmi.android.ui.components.SettingsRow(
+        "Folder hasil render",
+        shortPath(folder) + if (DesktopSaveFolder.isCustom) "" else " (bawaan)",
+        onClick = { folder.mkdirs(); DesktopFiles.openExternally(folder.path) },
+        trailing = {
+            NativeMenuButton(
+                buildList {
+                    add(NativeMenuItem("Buka folder", "folder") { folder.mkdirs(); DesktopFiles.openExternally(folder.path) })
+                    add(NativeMenuItem("Ganti folder…", "folder.badge.gearshape") {
+                        Thread { DesktopSaveFolder.choose()?.let { chosen -> DesktopMediaEngine.onMain { DesktopSaveFolder.set(chosen) } } }
+                            .apply { isDaemon = true }.start()
+                    })
+                    if (DesktopSaveFolder.isCustom) add(NativeMenuItem("Kembali ke bawaan", "arrow.uturn.backward") { DesktopSaveFolder.set(null) })
+                },
+                background = ClipMi.colors.card, tint = ClipMi.colors.textMuted,
+            )
+        },
     )
 }

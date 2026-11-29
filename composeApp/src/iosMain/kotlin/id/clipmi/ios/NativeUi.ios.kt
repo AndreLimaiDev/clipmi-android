@@ -59,3 +59,15 @@ actual fun installNativeUi(engine: MediaEngine) {
     }
     NativeUi.provide = { content -> CompositionLocalProvider(LocalMediaEngine provides engine) { content() } }
 }
+
+@Composable
+actual fun RightClickMenu(items: () -> List<NativeMenuItem>, modifier: Modifier, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(modifier) { content() }
+}
+
+actual fun Modifier.onRightClick(onClick: () -> Unit): Modifier = this
+
+actual fun Modifier.onShiftClick(onClick: () -> Unit): Modifier = this
+
+actual val tapVerb: String = "Ketuk"
+actual val holdVerb: String = "tahan"

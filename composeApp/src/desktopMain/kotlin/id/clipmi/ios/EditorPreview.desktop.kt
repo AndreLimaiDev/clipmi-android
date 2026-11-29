@@ -277,8 +277,12 @@ internal actual class PreviewPlayer actual constructor(private val path: String)
         SkiaImage.makeRaster(ImageInfo(w, h, ColorType.RGBA_8888, ColorAlphaType.UNPREMUL), pixels, w * 4).toComposeImageBitmap()
 }
 
-/** Catatan kelancaran pratinjau (`<data>/cache/preview.log`): gambar tampil/dilewati dan lama baca per detik. */
+/**
+ * Catatan kelancaran pratinjau (`<data>/cache/preview.log`): gambar tampil/dilewati dan lama baca per detik. Mati
+ * kecuali untuk diagnosis: jalankan dengan `-Dclipmi.previewLog=1` (Gradle: `-Pclipmi.previewLog`).
+ */
 private class PreviewStats(private val w: Int, private val h: Int, private val fps: Double) {
+    private val enabled = System.getProperty("clipmi.previewLog") == "1"
     private var shown = 0
     private var skipped = 0
     private var readNanos = 0L
@@ -296,7 +300,7 @@ private class PreviewStats(private val w: Int, private val h: Int, private val f
 
     fun flush() {
         val frames = shown + skipped
-        if (frames == 0) return
+        if (!enabled || frames == 0) return
         runCatching {
             java.io.File(DesktopPaths.cache("preview.log")).appendText(
                 "%s %dx%d %.2ffps tampil=%d lewat=%d baca=%.1fms gambar=%.1fms terlambat_maks=%.2fs\n".format(

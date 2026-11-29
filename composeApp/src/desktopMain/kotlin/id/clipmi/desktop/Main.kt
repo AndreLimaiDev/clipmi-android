@@ -1,6 +1,8 @@
 package id.clipmi.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +50,7 @@ import id.clipmi.android.ui.theme.ClipMiTheme
 import id.clipmi.ios.App
 import id.clipmi.ios.DesktopBackup
 import id.clipmi.ios.DesktopMediaEngine
+import id.clipmi.ios.DesktopSaveFolder
 import id.clipmi.ios.DesktopUpdater
 import id.clipmi.ios.DesktopPaths
 import id.clipmi.ios.Repository
@@ -104,10 +107,16 @@ fun main(args: Array<String>) {
     runCatching { DesktopBackup.applyPending(documents) }
     val engine = DesktopMediaEngine()
     val repository = Repository(openDatabase(documents), documents)
+    DesktopSaveFolder.repository = repository
     DesktopUpdater.startAutoCheck()
+    // Logo membulat (sama dengan ikon pemasang) di sudut kiri atas jendela dan taskbar.
+    val appIcon = runCatching {
+        val bytes = DesktopUpdater::class.java.getResourceAsStream("/clipmi-icon.png")!!.use { it.readBytes() }
+        BitmapPainter(org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap())
+    }.getOrNull()
     application {
         val state = rememberWindowState(size = DpSize(1280.dp, 840.dp))
-        Window(onCloseRequest = ::exitApplication, state = state, title = "ClipMI") {
+        Window(onCloseRequest = ::exitApplication, state = state, title = "ClipMI", icon = appIcon) {
             ClipMiTheme {
                 Row(Modifier.fillMaxSize().background(ClipMi.colors.bg)) {
                     if (engine.tabsVisible) SideNavigation(engine)

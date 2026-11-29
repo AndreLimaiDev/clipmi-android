@@ -155,3 +155,20 @@ actual fun FileThumbnail(path: String?, modifier: Modifier) {
 
 @Composable
 actual fun AppVersionRow(engine: MediaEngine) = id.clipmi.android.ui.components.SettingsRow("ClipMI iOS", "Versi uji · dipasang lewat sideload")
+
+actual val shareFileLabel: String = "Bagikan"
+
+actual val shareOpensFolder: Boolean = false
+
+actual val shareFileIcon: androidx.compose.ui.graphics.vector.ImageVector get() = ClipMiIcons.Share
+
+@Composable
+actual fun savedLocationLabel(): String = "Tersimpan di Foto dan di ClipMI (Files › ClipMI › renders)"
+
+actual fun savedCopyHint(path: String, folder: String?, name: String?) = Unit
+
+@Composable
+actual fun ResultFileActions(engine: MediaEngine, path: String) = Unit
+
+@Composable
+actual fun SaveFolderRow(engine: MediaEngine) = Unit

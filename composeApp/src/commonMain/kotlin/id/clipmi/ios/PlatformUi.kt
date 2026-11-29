@@ -44,6 +44,33 @@ class SourcePlayback {
 @Composable
 expect fun SourceVideo(path: String, modifier: Modifier, playback: SourcePlayback? = null)
 
+/** Label aksi file hasil render: iOS "Bagikan" (lembar bagikan), desktop "Tampilkan di folder" (Explorer/Finder). */
+expect val shareFileLabel: String
+
+/** Desktop: "bagikan" file = menampilkan file di folder (diunggah lewat browser), bukan lembar bagikan. */
+expect val shareOpensFolder: Boolean
+
+/** Ikon untuk [shareFileLabel]. */
+expect val shareFileIcon: androidx.compose.ui.graphics.vector.ImageVector
+
+/** Catatan lokasi simpan di halaman Hasil render. */
+@Composable
+expect fun savedLocationLabel(): String
+
+/**
+ * Nama salinan hasil render sebelum disimpan ([path] = file di folder aplikasi): desktop menyimpan ke
+ * `<folder hasil>/<folder>/<name>.<ext>`; iOS (Photos) tidak memakainya.
+ */
+expect fun savedCopyHint(path: String, folder: String?, name: String?)
+
+/** Aksi tambahan file hasil render di bawah pratinjau (desktop: Tampilkan di folder, Buka); iOS tidak ada. */
+@Composable
+expect fun ResultFileActions(engine: MediaEngine, path: String)
+
+/** Baris "Folder hasil render" di Pengaturan › Data (desktop saja; sudah termasuk garis pemisah di atasnya). */
+@Composable
+expect fun SaveFolderRow(engine: MediaEngine)
+
 /** Baris versi aplikasi di Pengaturan › Aplikasi (desktop: cek dan pasang pembaruan). */
 @Composable
 expect fun AppVersionRow(engine: MediaEngine)

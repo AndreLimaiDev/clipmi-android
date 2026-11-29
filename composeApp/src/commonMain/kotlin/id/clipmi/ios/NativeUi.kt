@@ -60,6 +60,23 @@ expect fun NativeMenuButton(
     size: Dp = 36.dp,
 )
 
+/**
+ * Desktop: klik kanan di mana saja pada [content] membuka menu konteks berisi [items] di posisi kursor (isi sama
+ * dengan menu ⋯ atau lembar tahan). iOS: hanya [content] (aksi tetap lewat ⋯ dan tahan).
+ */
+@Composable
+expect fun RightClickMenu(items: () -> List<NativeMenuItem>, modifier: Modifier = Modifier, content: @Composable () -> Unit)
+
+/** Desktop: klik kanan memanggil [onClick] (pengganti tahan). iOS: tanpa efek. */
+expect fun Modifier.onRightClick(onClick: () -> Unit): Modifier
+
+/** Desktop: Shift+klik kiri memanggil [onClick] alih-alih klik biasa (memilih rentang). iOS: tanpa efek. */
+expect fun Modifier.onShiftClick(onClick: () -> Unit): Modifier
+
+/** Kata kerja petunjuk: iOS "Ketuk"/"tahan", desktop "Klik"/"klik kanan". */
+expect val tapVerb: String
+expect val holdVerb: String
+
 /** Daftarkan dialog dan lembar asli iOS untuk komponen bersama (ClipMiSheet, ConfirmDialog) di modul :ui. */
 expect fun installNativeUi(engine: MediaEngine)
 

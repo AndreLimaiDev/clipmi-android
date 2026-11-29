@@ -514,7 +514,7 @@ fun ResultsScreen(
             item(key = "where") {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(ClipMiIcons.Image, null, tint = c.textMuted, modifier = Modifier.size(14.dp))
-                    Text("Tersimpan di Foto dan di ClipMI (Files › ClipMI › renders)", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                    Text(savedLocationLabel(), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 }
             }
             val filters = ResultFilter.entries.filter { f -> f == ResultFilter.All || f == ResultFilter.Unscheduled || f == filter || all.any { matches(f, it) } }
@@ -544,6 +544,7 @@ fun ResultsScreen(
             Box(Modifier.height(420.dp).aspectRatio(9f / 16f).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
                 SourceVideo(path, Modifier.fillMaxSize())
             }
+            ResultFileActions(engine, path)
             GhostButton("Tutup", onClick = { playing = null }, modifier = Modifier.fillMaxWidth())
         }
     }
@@ -561,6 +562,25 @@ private fun ResultCard(
     val title = ClipText.displayTitle(clip.title, clip.partNumber)
     val rendering = renders.active == clip.id
 
+    val missing = output == null
+    val stale = missing || clip.changedAfterRender
+    val busy = rendering || clip.render == RenderStatus.Queued || clip.render == RenderStatus.Rendering || clip.render == RenderStatus.Failed
+    val menu: List<NativeMenuItem> = if (busy) emptyList() else buildList {
+        if (stale) add(NativeMenuItem("Render ulang", "arrow.clockwise", enabled = renders.active == null) { renders.start(clip.id) })
+        if (!missing) {
+            add(NativeMenuItem(if (isScheduled) "Lihat jadwal" else "Jadwalkan", "calendar") { onSchedule(clip.id) })
+            add(NativeMenuItem(shareFileLabel, "square.and.arrow.up") {
+                clipboard.setText(AnnotatedString(ClipText.shareText(clip.title, clip.partNumber, clip.caption, repo.hashtags(clip))))
+                notifier.show("Caption & hashtag disalin. Tempel di aplikasi tujuan.")
+                engine.shareFile(output!!)
+            })
+        }
+        add(NativeMenuItem("Buka editor", "scissors") { onOpenEditor(clip.id) })
+        add(NativeMenuItem("Buka project", "house") { onOpenProject(clip.projectId) })
+        if (!stale) add(NativeMenuItem("Render ulang", "arrow.clockwise", enabled = renders.active == null) { renders.start(clip.id) })
+    }
+
+    RightClickMenu({ menu }) {
     ClipMiCard(padding = PaddingValues(12.dp), spacing = 12.dp) {
         when {
             rendering || clip.render == RenderStatus.Queued || clip.render == RenderStatus.Rendering -> {
@@ -582,7 +602,6 @@ private fun ResultCard(
                 }
             }
             else -> {
-                val missing = output == null
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Box(
                         Modifier.width(64.dp).height(112.dp).clip(RoundedCornerShape(12.dp)).background(c.panel)
@@ -610,28 +629,15 @@ private fun ResultCard(
                             else -> StatusBadge("Siap unggah", Tone.Good)
                         }
                     }
-                    // Semua aksi di menu ⋯ asli kanan atas; ketuk gambar untuk memutar.
-                    val stale = missing || clip.changedAfterRender
+                    // Semua aksi di menu ⋯ asli kanan atas (desktop: juga klik kanan di kartu); ketuk gambar untuk memutar.
                     NativeMenuButton(
-                        buildList {
-                            if (stale) add(NativeMenuItem("Render ulang", "arrow.clockwise", enabled = renders.active == null) { renders.start(clip.id) })
-                            if (!missing) {
-                                add(NativeMenuItem(if (isScheduled) "Lihat jadwal" else "Jadwalkan", "calendar") { onSchedule(clip.id) })
-                                add(NativeMenuItem("Bagikan", "square.and.arrow.up") {
-                                    clipboard.setText(AnnotatedString(ClipText.shareText(clip.title, clip.partNumber, clip.caption, repo.hashtags(clip))))
-                                    notifier.show("Caption & hashtag disalin. Tempel di aplikasi tujuan.")
-                                    engine.shareFile(output!!)
-                                })
-                            }
-                            add(NativeMenuItem("Buka editor", "scissors") { onOpenEditor(clip.id) })
-                            add(NativeMenuItem("Buka project", "house") { onOpenProject(clip.projectId) })
-                            if (!stale) add(NativeMenuItem("Render ulang", "arrow.clockwise", enabled = renders.active == null) { renders.start(clip.id) })
-                        },
+                        menu,
                         background = c.card, tint = c.textMuted,
                     )
                 }
             }
         }
+    }
     }
 }
 

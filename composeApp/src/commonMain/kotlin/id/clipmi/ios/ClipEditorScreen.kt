@@ -809,6 +809,7 @@ private fun WordChip(word: EditorWord, keyword: Boolean, speaking: Boolean, onCl
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .then(if (word.hidden) Modifier.border(1.dp, c.lineStrong, RoundedCornerShape(12.dp)) else Modifier)
+            .onRightClick(onLongClick)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
@@ -1391,7 +1392,7 @@ private fun RenderWindow(state: EditorState, renders: Renders, live: ClipEntity?
                 when {
                     done -> {
                         SecondaryButton("Tutup", onClick = onDismiss, modifier = Modifier.weight(1f))
-                        PrimaryButton("Bagikan", icon = ClipMiIcons.Share, modifier = Modifier.weight(1f), onClick = {
+                        PrimaryButton(shareFileLabel, icon = shareFileIcon, modifier = Modifier.weight(1f), onClick = {
                             val output = live?.outputPath?.let { state.absolute(it) }
                             if (output != null && fileSize(output) > 0) {
                                 val clip = live!!
