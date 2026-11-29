@@ -1016,7 +1016,7 @@ private fun ProjectScreen(
         BottomBar {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    if (selectEnd == null) "Ketuk segmen akhir" else "${kotlin.math.abs(end - start) + 1} segmen dipilih",
+                    if (selectEnd == null) "$tapVerb segmen akhir" else "${kotlin.math.abs(end - start) + 1} segmen dipilih",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 13.sp), color = c.text,
                 )
                 if (first != null && last != null) {
@@ -1234,7 +1234,8 @@ private fun ClipsSection(
         }
         if (clips.isNotEmpty()) {
             Text(
-                if (filter == ReviewFilter.Rejected) "Geser ke kiri untuk menghapus permanen · ke kanan untuk memulihkan"
+                if (!hasPhotoLibrary) "Klik kanan kartu untuk memilih, membuang, atau aksi lain"
+                else if (filter == ReviewFilter.Rejected) "Geser ke kiri untuk menghapus permanen · ke kanan untuk memulihkan"
                 else "Geser ke kanan untuk memilih · ke kiri untuk membuang",
                 style = MaterialTheme.typography.bodySmall, color = c.textMuted,
             )

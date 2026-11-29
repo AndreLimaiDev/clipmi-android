@@ -58,7 +58,7 @@ class LocalVideos(private val repo: Repository, private val renderer: IosRendere
             val info = renderer.probe(path)
             if (ext !in EXTENSIONS || info == null || (info.duration ?: 0.0) <= 0) {
                 removeItem(path)
-                return Result.failure(Exception("Video ini tidak bisa dibaca di iPhone. Pakai MP4 atau MOV."))
+                return Result.failure(Exception("Video ini tidak bisa dibaca di $deviceName. Pakai MP4 atau MOV."))
             }
             val name = picked.name?.takeIf { it.isNotBlank() } ?: "Video"
             val id = repo.db.projects().insert(
@@ -98,7 +98,7 @@ class LocalVideos(private val repo: Repository, private val renderer: IosRendere
             val info = renderer.probe(path)
             if (ext !in EXTENSIONS || info == null || (info.duration ?: 0.0) <= 0) {
                 removeItem(path)
-                return Result.failure(Exception("Video ini tidak bisa dibaca di iPhone. Pakai MP4 atau MOV."))
+                return Result.failure(Exception("Video ini tidak bisa dibaca di $deviceName. Pakai MP4 atau MOV."))
             }
             val dir = repo.projectDir(projectId)
             createDirectory(repo.absolute(dir))
@@ -124,9 +124,13 @@ class LocalVideos(private val repo: Repository, private val renderer: IosRendere
 /** Pilih asal video: Foto atau aplikasi Files (sama dengan kartu "Dari galeri" Android). */
 @Composable
 fun LocalVideoSheet(onDismiss: () -> Unit, onPick: (fromFiles: Boolean) -> Unit) {
-    ClipMiSheet(onDismiss, title = "Video dari iPhone", subtitle = "MP4 atau MOV. Videonya disalin ke ClipMI, jadi aman walau file aslinya dihapus.") {
-        PrimaryButton("Dari Foto", icon = ClipMiIcons.Image, modifier = Modifier.fillMaxWidth(), onClick = { onPick(false) })
-        SecondaryButton("Dari aplikasi Files", icon = ClipMiIcons.Film, modifier = Modifier.fillMaxWidth(), onClick = { onPick(true) })
+    ClipMiSheet(onDismiss, title = "Video dari $deviceName", subtitle = "MP4 atau MOV. Videonya disalin ke ClipMI, jadi aman walau file aslinya dihapus.") {
+        if (hasPhotoLibrary) {
+            PrimaryButton("Dari Foto", icon = ClipMiIcons.Image, modifier = Modifier.fillMaxWidth(), onClick = { onPick(false) })
+            SecondaryButton("Dari aplikasi Files", icon = ClipMiIcons.Film, modifier = Modifier.fillMaxWidth(), onClick = { onPick(true) })
+        } else {
+            PrimaryButton("Pilih file video…", icon = ClipMiIcons.Film, modifier = Modifier.fillMaxWidth(), onClick = { onPick(true) })
+        }
         Text(
             "Video tanpa subtitle butuh transkrip: impor SRT/VTT atau jalankan Transkripsi API di tab Transkrip. Video panjang butuh beberapa saat untuk disalin.",
             style = MaterialTheme.typography.bodySmall, color = ClipMi.colors.textMuted,

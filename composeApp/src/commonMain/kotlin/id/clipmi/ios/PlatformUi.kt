@@ -47,6 +47,21 @@ expect fun SourceVideo(path: String, modifier: Modifier, playback: SourcePlaybac
 /** Label aksi file hasil render: iOS "Bagikan" (lembar bagikan), desktop "Tampilkan di folder" (Explorer/Finder). */
 expect val shareFileLabel: String
 
+/** Nama perangkat di teks: iOS "iPhone", desktop "komputer". */
+expect val deviceName: String
+
+/** Tempat hasil render dan sampul disimpan: iOS "Photos", desktop "folder hasil". */
+expect val savedPlace: String
+
+/** Tempat API key disimpan: iOS "Keychain iPhone", desktop "komputer ini". */
+expect val secretPlace: String
+
+/** Ada galeri foto (iOS: Photos); desktop memilih video/gambar langsung dari dialog file. */
+expect val hasPhotoLibrary: Boolean
+
+/** Petunjuk menyalakan notifikasi pengingat jadwal bila ditolak. */
+expect val notificationPermissionHint: String
+
 /** Desktop: "bagikan" file = menampilkan file di folder (diunggah lewat browser), bukan lembar bagikan. */
 expect val shareOpensFolder: Boolean
 

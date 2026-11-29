@@ -410,7 +410,8 @@ fun TeamPackScreen(packs: IosTeamPacks, onBack: () -> Unit) {
                     }, Modifier.weight(1f), height = 44.dp, icon = ClipMiIcons.Upload, enabled = busy == null)
                 }
                 Text(
-                    "Ekspor membuka lembar bagikan: simpan ke Files, kirim lewat AirDrop, atau WhatsApp ke anggota tim. API key tidak ikut.",
+                    if (shareOpensFolder) "Ekspor menyimpan file paket lalu menampilkannya di folder: kirim lewat WhatsApp atau Drive ke anggota tim. API key tidak ikut."
+                    else "Ekspor membuka lembar bagikan: simpan ke Files, kirim lewat AirDrop, atau WhatsApp ke anggota tim. API key tidak ikut.",
                     style = MaterialTheme.typography.bodySmall, color = c.textMuted,
                 )
             }
@@ -443,7 +444,7 @@ fun TeamPackScreen(packs: IosTeamPacks, onBack: () -> Unit) {
                 scope.launch {
                     busy = "Menerapkan paket…"
                     runCatching { packs.apply(parsed) }
-                        .onSuccess { notifier.show("Paket diterapkan." + if (it.bumpersFailed > 0) " ${it.bumpersFailed} intro/outro tidak bisa dipakai di iPhone (pakai MP4 atau MOV)." else "") }
+                        .onSuccess { notifier.show("Paket diterapkan." + if (it.bumpersFailed > 0) " ${it.bumpersFailed} intro/outro tidak bisa dipakai di $deviceName (pakai MP4 atau MOV)." else "") }
                         .onFailure { notifier.show("Paket gagal diterapkan: ${it.message}") }
                     busy = null
                 }

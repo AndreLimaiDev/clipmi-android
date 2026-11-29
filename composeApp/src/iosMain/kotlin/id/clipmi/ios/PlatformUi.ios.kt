@@ -160,6 +160,12 @@ actual val shareFileLabel: String = "Bagikan"
 
 actual val shareOpensFolder: Boolean = false
 
+actual val deviceName: String = "iPhone"
+actual val savedPlace: String = "Photos"
+actual val secretPlace: String = "Keychain iPhone"
+actual val hasPhotoLibrary: Boolean = true
+actual val notificationPermissionHint: String = "Izinkan di Pengaturan iPhone › ClipMI › Notifikasi."
+
 actual val shareFileIcon: androidx.compose.ui.graphics.vector.ImageVector get() = ClipMiIcons.Share
 
 @Composable

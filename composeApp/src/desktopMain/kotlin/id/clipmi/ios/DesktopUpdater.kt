@@ -56,6 +56,29 @@ object DesktopUpdater {
     private val windows = DesktopPaths.isWindows
     private val extension = if (windows) ".msi" else ".dmg"
 
+    /**
+     * Mac Apple Silicon? Juga benar saat ClipMI versi Intel berjalan lewat Rosetta (os.arch = x86_64, tetapi
+     * sysctl.proc_translated = 1), supaya pembaruan berpindah ke paket ARM yang lebih cepat.
+     */
+    private val appleSilicon: Boolean by lazy {
+        if (windows) return@lazy false
+        val arch = System.getProperty("os.arch").lowercase()
+        if (arch == "aarch64" || arch.startsWith("arm")) return@lazy true
+        runCatching {
+            val process = ProcessBuilder("sysctl", "-n", "sysctl.proc_translated").redirectErrorStream(true).start()
+            process.inputStream.bufferedReader().readText().trim() == "1"
+        }.getOrDefault(false)
+    }
+
+    /** Aset pemasang untuk komputer ini: .msi (Windows), atau .dmg sesuai chip Mac (`-mac-arm64` / `-mac-intel`). */
+    private fun pickAsset(assets: List<JsonObject>): JsonObject? {
+        val installers = assets.filter { it.str("name").endsWith(extension, ignoreCase = true) }
+        if (windows) return installers.firstOrNull()
+        val arm = installers.firstOrNull { it.str("name").contains("arm64", ignoreCase = true) }
+        val intel = installers.firstOrNull { !it.str("name").contains("arm64", ignoreCase = true) }
+        return if (appleSilicon) arm ?: intel else intel
+    }
+
     /** Dicek saat aplikasi dibuka lalu sekali sehari; [interactive] dari tombol (selalu memberi kabar). */
     fun check(interactive: Boolean) {
         if (checking || progress != null) return
@@ -100,8 +123,7 @@ object DesktopUpdater {
         check(response.statusCode() == 200) { "GitHub menjawab ${response.statusCode()}" }
         val release = Json.parseToJsonElement(response.body()).jsonObject
         val version = release.str("tag_name").removePrefix("v").removePrefix("V")
-        val asset = release["assets"]?.jsonArray.orEmpty().map { it.jsonObject }
-            .firstOrNull { it.str("name").endsWith(extension, ignoreCase = true) } ?: return null
+        val asset = pickAsset(release["assets"]?.jsonArray.orEmpty().map { it.jsonObject }) ?: return null
         val name = asset.str("name")
         val body = release.str("body")
         // Baris "<sha256>  <nama file>" di catatan rilis; satu rilis berisi .msi dan .dmg.

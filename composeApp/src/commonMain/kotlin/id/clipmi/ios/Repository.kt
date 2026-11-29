@@ -107,7 +107,7 @@ class Repository(val db: AppDatabase, val documents: String) {
                 db.projects().modify(project.id) {
                     it.copy(
                         analysisStatus = AnalysisStatus.FAILED,
-                        analysisMessage = "Analisis terhenti karena aplikasi ditutup. Ketuk Lanjutkan untuk meneruskan bagian yang belum selesai.",
+                        analysisMessage = "Analisis terhenti karena aplikasi ditutup. $tapVerb Lanjutkan untuk meneruskan bagian yang belum selesai.",
                     )
                 }
             }

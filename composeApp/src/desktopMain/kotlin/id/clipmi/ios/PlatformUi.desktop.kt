@@ -227,6 +227,13 @@ actual val shareFileLabel: String = "Tampilkan di folder"
 
 actual val shareOpensFolder: Boolean = true
 
+actual val deviceName: String = "komputer"
+actual val savedPlace: String = "folder hasil"
+actual val secretPlace: String = "komputer ini"
+actual val hasPhotoLibrary: Boolean = false
+actual val notificationPermissionHint: String =
+    "Pengingat muncul lewat ikon ClipMI di system tray selama ClipMI terbuka; sistem ini tidak mendukung ikon tray."
+
 actual val shareFileIcon: androidx.compose.ui.graphics.vector.ImageVector get() = ClipMiIcons.Folder
 
 /** Path singkat untuk ditampilkan: folder pengguna ditulis "~". */

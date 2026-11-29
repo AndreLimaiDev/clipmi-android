@@ -320,7 +320,7 @@ fun ScheduleScreen(
                     item(key = "notif") {
                         ClipMiCard {
                             Text("Notifikasi mati", style = MaterialTheme.typography.titleSmall, color = ClipMi.colors.warn)
-                            Text("Pengingat \"Waktunya posting\" tidak akan muncul. Izinkan di Pengaturan iPhone › ClipMI › Notifikasi.", style = MaterialTheme.typography.bodySmall, color = ClipMi.colors.textMuted)
+                            Text("Pengingat \"Waktunya posting\" tidak akan muncul. $notificationPermissionHint", style = MaterialTheme.typography.bodySmall, color = ClipMi.colors.textMuted)
                         }
                     }
                 }

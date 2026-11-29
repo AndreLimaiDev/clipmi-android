@@ -16,7 +16,7 @@ object DesktopNative {
         }
         val candidates = listOfNotNull(
             System.getProperty("compose.application.resources.dir")?.let { File(it, name) },
-            DesktopPaths.repoFile("native/out/desktop-${if (DesktopPaths.isWindows) "windows" else if (DesktopPaths.isMac) "mac" else "linux"}-x64/$name"),
+            DesktopPaths.repoFile("native/out/desktop-${if (DesktopPaths.isWindows) "windows" else if (DesktopPaths.isMac) "mac" else "linux"}-${if (System.getProperty("os.arch").let { it == "aarch64" || it.startsWith("arm") }) "arm64" else "x64"}/$name"),
         )
         val file = candidates.firstOrNull { it.isFile } ?: return@lazy false
         runCatching { System.load(file.absolutePath) }.isSuccess

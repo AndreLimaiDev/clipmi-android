@@ -5,7 +5,8 @@ Pemasang dibuat GitHub Actions (`.github/workflows/desktop.yml`), dari kode yang
 | Platform | Hasil | Runner | Catatan |
 |---|---|---|---|
 | Windows 10/11 x64 | `ClipMI-<versi>.msi` (±190 MB) | `windows-latest` | dipasang per pengguna di `%LOCALAPPDATA%\ClipMI`, tanpa admin |
-| Mac Intel (macOS 11+) | `ClipMI-<versi>.dmg` | `macos-15-intel` | termasuk MacBook Pro 2011 dengan Monterey (OpenCore); Mac Apple Silicon lewat Rosetta |
+| Mac Intel (macOS 11+) | `ClipMI-<versi>-mac-intel.dmg` | `macos-15-intel` | termasuk MacBook Pro 2011 dengan Monterey (OpenCore) |
+| Mac Apple Silicon (macOS 11+) | `ClipMI-<versi>-mac-arm64.dmg` | `macos-15` | native ARM (Java, FFmpeg, OpenCV), tanpa Rosetta |
 
 Isi paket: runtime Java (dipangkas jlink), font, `clipmi_desktop` (libass), FFmpeg/ffprobe LGPL 8.1.3 buatan sendiri,
 yt-dlp, deno, OpenCV (library platformnya saja), dan `licenses/THIRD-PARTY.txt`.
@@ -21,7 +22,8 @@ Versi desktop terpisah dari versi Android: `MAJOR.MINOR.BUILD`, MAJOR minimal 1 
   ```
 - **Manual**: Actions › Desktop › Run workflow, isi versi (tombol ini baru muncul setelah workflow ada di `main`).
 
-Hasilnya di halaman run: artifact `ClipMI-windows` (`.msi` + `.sha256`) dan `ClipMI-mac-intel` (`.dmg` + `.sha256`).
+Hasilnya di halaman run: artifact `ClipMI-windows` (`.msi`), `ClipMI-mac-intel` dan `ClipMI-mac-arm64` (`.dmg`), masing-masing
+dengan `.sha256`.
 Build pertama ±30–60 menit (FFmpeg dan libass dibangun dari sumber); berikutnya lebih cepat karena hasil native
 di-cache selama `native/build-desktop.sh` dan kode C tidak berubah.
 
@@ -41,7 +43,8 @@ Di aplikasi (`DesktopUpdater`): cek otomatis 8 detik setelah dibuka lalu sekali 
 Pengaturan › Aplikasi › ClipMI <versi> untuk cek manual. Lembar "ClipMI x tersedia" menampilkan catatan rilis; "Unduh &
 pasang" mengunduh pemasang, memeriksa SHA-256, lalu:
 - Windows: ClipMI ditutup, pemasang .msi berjalan (per pengguna, tanpa admin), ClipMI dibuka lagi.
-- Mac: .dmg dibuka; tutup ClipMI, seret ke Applications (Ganti), buka lagi.
+- Mac: .dmg sesuai chip dibuka (Apple Silicon juga saat ClipMI Intel berjalan lewat Rosetta); tutup ClipMI, seret ke
+  Applications (Ganti), buka lagi.
 
 Versi terpasang dibaca dari `jpackage.app-version` (diisi pemasang); saat dijalankan dari Gradle tertulis "desktop".
 

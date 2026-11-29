@@ -537,7 +537,7 @@ class IosAnalysis(private val repo: Repository, val settings: IosSettings, priva
                 listOfNotNull(
                     "$created kandidat klip ditambahkan" + (if (skipped > 0) ", $skipped dilewati karena sudah ada" else "") + ".",
                     if (problems.isNotEmpty()) "${problems.size} ditolak: ${problems.take(3).joinToString("; ")}${if (problems.size > 3) "; …" else ""}." else null,
-                    if (remaining > 0) "$remaining dari $total bagian belum berhasil; ketuk Lanjutkan untuk mengulang bagian itu saja." else null,
+                    if (remaining > 0) "$remaining dari $total bagian belum berhasil; ${tapVerb.lowercase()} Lanjutkan untuk mengulang bagian itu saja." else null,
                     "${groupThousands(inputTokens)} token masuk, ${groupThousands(outputTokens)} token keluar" + (cost?.let { " (sekitar $" + dollars(it) + ")" } ?: "") + ".",
                 ).joinToString(" "),
             )

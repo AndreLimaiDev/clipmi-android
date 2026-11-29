@@ -103,7 +103,7 @@ fun AnalysisSettingsScreen(settings: IosSettings, client: IosAiClient, onBack: (
                 apiKey, { apiKey = it },
                 label = "API key",
                 placeholder = if (hasKey) "Tersimpan (isi untuk mengganti)" else provider.keyPlaceholder,
-                supporting = "Tersimpan di Keychain iPhone · tidak ikut cadangan",
+                supporting = "Tersimpan di $secretPlace · tidak ikut cadangan",
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -135,7 +135,7 @@ fun AnalysisSettingsScreen(settings: IosSettings, client: IosAiClient, onBack: (
                 GhostButton("Hapus API key ${provider.label.substringBefore(" (")}", danger = true, modifier = Modifier.fillMaxWidth(), onClick = {
                     settings.removeAnalysisKey(provider)
                     hasKey = false
-                    notifier.show("API key dihapus dari iPhone ini.")
+                    notifier.show("API key dihapus dari $deviceName ini.")
                 })
             }
         }
@@ -257,7 +257,7 @@ fun TranscriptionSettingsScreen(settings: IosSettings, onBack: () -> Unit) {
                 apiKey, { apiKey = it },
                 label = "API key",
                 placeholder = if (hasKey) "Tersimpan (isi untuk mengganti)" else provider.keyPlaceholder,
-                supporting = "Tersimpan di Keychain iPhone · tidak ikut cadangan",
+                supporting = "Tersimpan di $secretPlace · tidak ikut cadangan",
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -273,7 +273,7 @@ fun TranscriptionSettingsScreen(settings: IosSettings, onBack: () -> Unit) {
                 GhostButton("Hapus API key ${provider.label}", danger = true, modifier = Modifier.fillMaxWidth(), onClick = {
                     settings.removeTranscriptionKey(provider)
                     hasKey = false
-                    notifier.show("API key ${provider.label} dihapus dari iPhone ini.")
+                    notifier.show("API key ${provider.label} dihapus dari $deviceName ini.")
                 })
             }
         }

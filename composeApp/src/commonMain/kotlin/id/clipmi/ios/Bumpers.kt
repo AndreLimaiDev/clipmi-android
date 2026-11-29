@@ -144,7 +144,7 @@ fun BumpersScreen(repo: Repository, bumpers: IosBumpers, onBack: () -> Unit) {
         if (all != null && list.isEmpty()) {
             EmptyState(
                 "Belum ada ${label.lowercase()}",
-                "Video ${if (kind == "intro") "pembuka" else "penutup"} pendek dari Foto, maksimal ${BumperEntity.MAX_SECONDS} detik. Ketuk + untuk menambah.",
+                "Video ${if (kind == "intro") "pembuka" else "penutup"} pendek dari ${if (hasPhotoLibrary) "Foto" else deviceName}, maksimal ${BumperEntity.MAX_SECONDS} detik. $tapVerb + untuk menambah.",
                 icon = ClipMiIcons.Film,
             )
         }

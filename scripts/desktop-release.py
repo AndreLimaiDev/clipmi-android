@@ -4,9 +4,9 @@ Pemakaian (Git Bash, root repo ini):
     /d/dev/msys64/ucrt64/bin/python3.exe -I scripts/desktop-release.py <id-run-CI> "Yang baru: ..."
 
 Langkah:
-1. Unduh artifact run workflow Desktop (ClipMI-windows dan ClipMI-mac-intel) ke dist/desktop-<versi>/.
+1. Unduh artifact run workflow Desktop (ClipMI-windows, ClipMI-mac-intel, ClipMI-mac-arm64) ke dist/desktop-<versi>/.
 2. Cocokkan SHA-256 setiap pemasang dengan file .sha256 buatan CI.
-3. Buat GitHub Release `v<versi>` di AndreLimaiDev/clipmi-desktop-releases dengan .msi dan .dmg; catatan rilis berisi
+3. Buat GitHub Release `v<versi>` di AndreLimaiDev/clipmi-desktop-releases dengan .msi dan dua .dmg; catatan rilis berisi
    "Yang baru" lalu baris "<sha256>  <nama file>" (aplikasi memakainya untuk memeriksa unduhan dan menyembunyikannya).
 4. Unduh lagi aset yang terbit dan cocokkan SHA-256-nya.
 
@@ -57,7 +57,7 @@ def main():
     if not installers:
         sys.exit("Tidak ada .msi/.dmg di artifact run ini.")
 
-    versions = {re.match(r"ClipMI-(\d+\.\d+\.\d+)\.(msi|dmg)$", os.path.basename(p)).group(1) for p in installers}
+    versions = {re.match(r"ClipMI-(\d+\.\d+\.\d+)(-mac-(intel|arm64))?\.(msi|dmg)$", os.path.basename(p)).group(1) for p in installers}
     if len(versions) != 1:
         sys.exit(f"Versi pemasang tidak sama: {versions}")
     version = versions.pop()
@@ -76,8 +76,9 @@ def main():
         print(f"OK {name} {actual}")
 
     notes = (news.strip() + "\n\n" if news.strip() else "") + (
-        "Windows: unduh .msi lalu buka (SmartScreen: More info › Run anyway). "
-        "Mac Intel: unduh .dmg, seret ClipMI ke Applications, lalu klik kanan › Open.\n\n"
+        "Windows: unduh .msi lalu buka (SmartScreen: More info › Run anyway).\n"
+        "Mac: pilih sesuai chip (menu Apple › Tentang Mac Ini): Apple M1–M4 → -mac-arm64.dmg, Intel → -mac-intel.dmg. "
+        "Seret ClipMI ke Applications, lalu klik kanan › Open (macOS 15+: Pengaturan Sistem › Privasi & Keamanan › Tetap Buka).\n\n"
         "SHA-256:\n" + "\n".join(lines) + "\n"
     )
     notes_file = os.path.join(dist, "catatan.md")

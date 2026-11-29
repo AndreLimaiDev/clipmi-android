@@ -241,7 +241,7 @@ private fun Editor(state: EditorState, renders: Renders, onClose: () -> Unit, on
             if (RenderStatus.from(latest.renderStatus).isBusy) return@LaunchedEffect
             wasRendering = false
             if (!renderWindow) when (RenderStatus.from(latest.renderStatus)) {
-                RenderStatus.Done -> notifier.show("Render selesai · tersimpan di Photos.")
+                RenderStatus.Done -> notifier.show("Render selesai · tersimpan di $savedPlace.")
                 RenderStatus.Failed -> notifier.show(latest.renderError ?: "Render gagal.")
                 else -> Unit
             }
@@ -1214,7 +1214,7 @@ private fun CoverPanel(state: EditorState, position: Double, pending: PendingTex
         PanelTitle(
             "Sampul",
             when {
-                s.coverPath != null -> "Gambar dari Photos"
+                s.coverPath != null -> if (hasPhotoLibrary) "Gambar dari Photos" else "Gambar dari file"
                 s.coverTime != null -> "Frame di ${Timecode.format(s.coverTime - s.clip.startTime)}"
                 else -> "Belum ada"
             },
@@ -1230,7 +1230,7 @@ private fun CoverPanel(state: EditorState, position: Double, pending: PendingTex
                     val time = (position.coerceIn(s.clip.startTime, s.clip.endTime) * 1000).roundToInt() / 1000.0
                     state.apply { it.copy(coverTime = time, coverPath = null) }
                 }, Modifier.fillMaxWidth(), height = 40.dp, icon = ClipMiIcons.Film)
-                ActionChip("Dari Photos", {
+                ActionChip(if (hasPhotoLibrary) "Dari Photos" else "Pilih gambar", {
                     val relative = state.coverImagePath()
                     val absolute = state.absolute(relative)
                     createDirectory(absolute.substringBeforeLast('/'))
@@ -1246,12 +1246,12 @@ private fun CoverPanel(state: EditorState, position: Double, pending: PendingTex
                     )
                 }, Modifier.fillMaxWidth(), height = 40.dp, icon = ClipMiIcons.Image, enabled = !picking)
                 if (s.hasCover) {
-                    ActionChip(if (saving) "Menyimpan…" else "Simpan ke Photos", {
+                    ActionChip(if (saving) "Menyimpan…" else "Simpan ke $savedPlace", {
                         saving = true
                         scope.launch {
                             val error = runCatching { state.renderer.saveCover(state.entitySnapshot(), state.project, state.captionStyle(), state.frameStyle()) }
                                 .getOrElse { it.message ?: "gagal" }
-                            notifier.show(if (error == null) "Sampul tersimpan di Photos." else "Sampul tidak bisa disimpan: $error")
+                            notifier.show(if (error == null) "Sampul tersimpan di $savedPlace." else "Sampul tidak bisa disimpan: $error")
                             saving = false
                         }
                     }, Modifier.fillMaxWidth(), height = 40.dp, icon = ClipMiIcons.Download, enabled = !saving && !making)
@@ -1294,7 +1294,7 @@ private fun CoverTitleSection(state: EditorState, pending: PendingText) {
         }
         AutoSaveField(
             "cover-${state.entity.id}", layout.text ?: defaultText, pending, label = "Teks sampul",
-            supporting = "Pilih kata, lalu ketuk ikon stabilo", minLines = 4, maxLines = 8, markup = true,
+            supporting = "Pilih kata, lalu ${tapVerb.lowercase()} ikon stabilo", minLines = 4, maxLines = 8, markup = true,
         ) { text -> update { it.copy(text = text.takeIf { t -> t.isNotBlank() && t.trim() != defaultText }) } }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sorotan", style = MaterialTheme.typography.labelMedium, color = c.textBody, modifier = Modifier.width(64.dp))
@@ -1372,7 +1372,7 @@ private fun RenderWindow(state: EditorState, renders: Renders, live: ClipEntity?
             }
             Text(
                 when {
-                    done -> "Render selesai · tersimpan di Foto"
+                    done -> "Render selesai · tersimpan di $savedPlace"
                     failed -> "Render gagal"
                     renders.active != state.entity.id -> "Menunggu giliran render…"
                     else -> "Merender klip…"

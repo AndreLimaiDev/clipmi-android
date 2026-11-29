@@ -1,7 +1,8 @@
-# ClipMI desktop: pemasang Windows (.msi) dan Mac Intel (.dmg) dari kode yang sama dengan iOS (composeApp, JVM).
+# ClipMI desktop: pemasang Windows (.msi) dan Mac Intel + Apple Silicon (.dmg) dari kode yang sama dengan iOS (JVM).
 # Library native (libass, clipmi_desktop, FFmpeg LGPL 8.1.3) dibangun dari tarball resmi yang dicek SHA-256-nya
 # (native/build-desktop.sh), yt-dlp dan deno dari rilis resmi GitHub (native/desktop-tools.sh).
-# Jalan manual (isi versi) atau saat tag desktop-v<versi> di-push. Hasil: artifact ClipMI-<versi>.msi/.dmg + .sha256.
+# Jalan manual (isi versi) atau saat tag desktop-v<versi> di-push. Hasil: artifact ClipMI-<versi>.msi dan
+# ClipMI-<versi>-mac-intel.dmg / -mac-arm64.dmg, masing-masing dengan .sha256.
 name: Desktop
 
 on:
@@ -83,8 +84,21 @@ jobs:
           path: dist/*
 
   mac:
-    # Intel: MacBook Pro 2011 (macOS 12 lewat OpenCore) dan Mac Intel lain. Mac Apple Silicon menjalankannya lewat Rosetta.
-    runs-on: macos-15-intel
+    # Dua paket: Intel (MacBook Pro 2011 dengan macOS 12 lewat OpenCore, Mac Intel lain) dan Apple Silicon (M1–M4,
+    # native tanpa Rosetta: Java, FFmpeg, dan OpenCV jalan langsung di chip ARM).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x64
+            target: macos-x64
+            label: intel
+          - runner: macos-15
+            arch: arm64
+            target: macos-arm64
+            label: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -107,15 +121,15 @@ jobs:
         id: native-cache
         uses: actions/cache@v4
         with:
-          path: native/out/desktop-mac-x64
-          key: desktop-native-mac-x64-${{ hashFiles('native/build-desktop.sh', 'native/desktop/**', 'app/src/main/cpp/ass_core.*', 'app/src/main/cpp/text_measure_core.*') }}
+          path: native/out/desktop-mac-${{ matrix.arch }}
+          key: desktop-native-mac-${{ matrix.arch }}-${{ hashFiles('native/build-desktop.sh', 'native/desktop/**', 'app/src/main/cpp/ass_core.*', 'app/src/main/cpp/text_measure_core.*') }}
 
       - name: Native (libass, libclipmi_desktop.dylib, FFmpeg LGPL)
         if: steps.native-cache.outputs.cache-hit != 'true'
         run: DOWNLOAD=1 bash native/build-desktop.sh
 
       - name: yt-dlp dan deno
-        run: bash native/desktop-tools.sh macos-x64
+        run: bash native/desktop-tools.sh ${{ matrix.target }}
 
       - name: Ikon .icns
         run: |
@@ -133,15 +147,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Paket .dmg
-        run: ./gradlew -Pclipmi.desktop -Pclipmi.coreOnly -Pclipmi.desktopVersion="$VERSION" :composeApp:packageDmg --stacktrace
+        run: |
+          uname -m
+          ./gradlew -Pclipmi.desktop -Pclipmi.coreOnly -Pclipmi.desktopVersion="$VERSION" :composeApp:packageDmg --stacktrace
 
       - name: SHA-256
         run: |
+          # Nama per chip: DesktopUpdater memilih file sesuai chip Mac (Apple Silicon = arm64, juga lewat Rosetta).
+          name="ClipMI-$VERSION-mac-${{ matrix.label }}.dmg"
           mkdir -p dist
-          cp composeApp/build/compose/binaries/main/dmg/ClipMI-*.dmg "dist/ClipMI-$VERSION.dmg"
-          cd dist && shasum -a 256 "ClipMI-$VERSION.dmg" | tee "ClipMI-$VERSION.dmg.sha256"
+          cp composeApp/build/compose/binaries/main/dmg/ClipMI-*.dmg "dist/$name"
+          lipo -archs composeApp/build/compose/binaries/main/app/ClipMI.app/Contents/MacOS/ClipMI 2>/dev/null || true
+          cd dist && shasum -a 256 "$name" | tee "$name.sha256"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ClipMI-mac-intel
+          name: ClipMI-mac-${{ matrix.label }}
           path: dist/*

@@ -163,7 +163,7 @@ fun FontChoiceRow(label: String, fonts: IosUserFonts, selected: String, onSelect
     removing?.let { family ->
         ConfirmDialog(
             "Hapus font?",
-            "Font \"$family\" dihapus dari iPhone ini. Gaya yang memakainya beralih ke font bawaan saat dirender.",
+            "Font \"$family\" dihapus dari $deviceName ini. Gaya yang memakainya beralih ke font bawaan saat dirender.",
             "Hapus",
             danger = true,
             onConfirm = {

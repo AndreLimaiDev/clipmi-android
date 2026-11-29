@@ -681,7 +681,7 @@ fun DataScreen(repo: Repository, downloads: Downloads, localVideos: LocalVideos,
                     CircularProgressIndicator(Modifier.size(20.dp), color = c.accent, strokeWidth = 2.dp)
                 } else {
                     Column {
-                        Text("Sisa ruang iPhone", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                        Text("Sisa ruang $deviceName", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                         Text(formatBytes(s.first), style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold, fontSize = 36.sp), color = c.text)
                     }
                     val total = s.second + s.third
@@ -751,7 +751,7 @@ fun DataScreen(repo: Repository, downloads: Downloads, localVideos: LocalVideos,
     deleteSource?.let { p ->
         ConfirmDialog(
             "Hapus video sumber?",
-            "Video sumber \"${p.title}\" dihapus dari iPhone (${sizes?.get(p.id)?.let(::formatBytes).orEmpty()}). Transkrip, klip, dan hasil render tetap ada; untuk render ulang, " +
+            "Video sumber \"${p.title}\" dihapus dari $deviceName (${sizes?.get(p.id)?.let(::formatBytes).orEmpty()}). Transkrip, klip, dan hasil render tetap ada; untuk render ulang, " +
                 (if (p.isYouTube) "videonya diunduh ulang." else "videonya dipilih ulang dari galeri."),
             "Hapus", danger = true,
             onConfirm = {
