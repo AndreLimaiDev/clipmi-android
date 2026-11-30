@@ -37,7 +37,8 @@ ClipMI PC Laravel lama). Setelah run CI berhasil:
 ```
 
 Skrip mengunduh artifact run itu, mencocokkan SHA-256 dengan buatan CI, membuat rilis `v<versi>` berisi .msi dan .dmg
-(catatan rilis memuat baris SHA-256 per file), lalu mengunduh ulang aset yang terbit untuk dicocokkan lagi.
+(catatan rilis memuat baris SHA-256 per file), lalu mencocokkan SHA-256 yang dihitung server GitHub untuk tiap aset.
+Artifact diunduh dengan curl yang melanjutkan unduhan bila macet (penyimpanan artifact GitHub bisa lambat, ±400 KB/s).
 
 Di aplikasi (`DesktopUpdater`): cek otomatis 8 detik setelah dibuka lalu sekali sehari (hanya aplikasi terpasang),
 Pengaturan › Aplikasi › ClipMI <versi> untuk cek manual. Lembar "ClipMI x tersedia" menampilkan catatan rilis; "Unduh &
