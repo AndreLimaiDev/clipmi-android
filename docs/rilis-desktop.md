@@ -79,7 +79,8 @@ ada di PC (tanpa unduhan).
   Documents/Pictures), salinan masuk ke `~/ClipMI Desktop/...`. Agar tetap di Videos: Keamanan Windows › Perlindungan
   virus & ancaman › Perlindungan ransomware › Izinkan aplikasi. "Tampilkan di folder" dan "Buka" memakai salinan itu
   (`<data>/saved-copies.json`).
-- Grafis: Windows dan Mac tanpa Metal (misalnya Intel HD 3000) memakai OpenGL (`Main.kt`); Mac lain memakai Metal.
+- Grafis: Windows memakai OpenGL; Mac dengan Metal memakai Metal; Mac tanpa Metal (misalnya Intel HD 3000) memakai
+  render software `SOFTWARE_FAST` (`Main.kt`; Skia di macOS tidak mendukung OpenGL).
 - Encoder video: Windows NVENC/AMF/Media Foundation (hardware, lalu software Microsoft); Mac VideoToolbox.
 - yt-dlp yang diperbarui dari Pengaturan disimpan di `<data>/bin` (folder aplikasi tidak ditulis); "Reset" kembali ke
   versi bawaan paket.

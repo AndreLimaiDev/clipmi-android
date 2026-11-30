@@ -57,7 +57,7 @@ Alat dicari di: folder `bin` paket aplikasi, `<data>/bin`, lalu PATH sistem (`ff
    - GitHub Actions `.github/workflows/desktop.yml` (tag `desktop-v<versi>` atau manual): .msi di `windows-latest`,
      .dmg Mac Intel (min. macOS 11) di `macos-15-intel`; `native/build-desktop.sh` sekarang juga untuk Mac (dylib,
      FFmpeg dengan VideoToolbox) dan bisa mengunduh tarball resmi (`DOWNLOAD=1`, SHA-256 dicek). Mac tanpa Metal
-     (MacBook Pro 2011, Intel HD 3000) memakai OpenGL. Panduan: `docs/rilis-desktop.md`. Run pertama berhasil
+     (MacBook Pro 2011, Intel HD 3000) memakai render software SOFTWARE_FAST (Skia macOS tanpa OpenGL). Panduan: `docs/rilis-desktop.md`. Run pertama berhasil
      (Windows + Mac, 28 Nov 2026).
    - Pembaruan dalam aplikasi (`DesktopUpdater`): rilis di repo publik `AndreLimaiDev/clipmi-desktop-releases`,
      diterbitkan `scripts/desktop-release.py <id-run>`; Pengaturan › Aplikasi menampilkan versi dan cek pembaruan.
