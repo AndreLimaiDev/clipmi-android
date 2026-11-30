@@ -13,6 +13,7 @@ import id.clipmi.core.analysis.PromptStyle
 import id.clipmi.core.analysis.PromptStyles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -437,6 +438,11 @@ class IosAnalysis(private val repo: Repository, val settings: IosSettings, priva
                 job = null
             }
         }
+    }
+
+    /** Hapus project: analisis project itu dihentikan seketika (hasil yang datang kemudian tidak disimpan). */
+    suspend fun abort(projectId: Long) {
+        if (active == projectId) job?.cancelAndJoin()
     }
 
     /** Permintaan yang sedang dikirim tidak ditarik; analisis berhenti setelah balasannya datang. */

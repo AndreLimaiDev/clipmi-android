@@ -187,6 +187,7 @@ fun App(repo: Repository, engine: MediaEngine) = ClipMiTheme {
     val performance = remember { IosPerformance(repo, renders.renderer, scheduler, settings, ai, scope) }
     val bumpers = remember { IosBumpers(repo, renders.renderer) }
     val localVideos = remember { LocalVideos(repo, renders.renderer) }
+    val remover = remember { ProjectRemover(repo, downloads, renders, analysis, transcriber, localVideos, scheduler, scope) }
     val styleMedia = remember { StyleMedia(repo, renders.renderer) }
     val teamPacks = remember { IosTeamPacks(repo, renders.renderer, settings, bumpers) }
     val notifier = remember { Notifier(SnackbarHostState(), scope) }
@@ -243,7 +244,7 @@ fun App(repo: Repository, engine: MediaEngine) = ClipMiTheme {
                         }
                     }
                     is Route.Project -> ProjectScreen(
-                        repo, engine, downloads, renders, analysis, transcriber, localVideos, top.id, onBack = pop, onEdit = { push(Route.Editor(it)) }, onSchedule = { push(Route.ScheduleEdit(clipId = it)) },
+                        repo, engine, downloads, renders, analysis, transcriber, localVideos, remover, top.id, onBack = pop, onEdit = { push(Route.Editor(it)) }, onSchedule = { push(Route.ScheduleEdit(clipId = it)) },
                     )
                     Route.Backup -> Box(Modifier.statusBarsPadding()) { BackupScreen(repo, engine, onBack = pop) }
                     is Route.ScheduleEdit -> Box(Modifier.fillMaxSize()) {
@@ -287,7 +288,7 @@ fun App(repo: Repository, engine: MediaEngine) = ClipMiTheme {
                     }
                     Route.Performance -> Box(Modifier.fillMaxSize()) { PerformanceScreen(repo, performance, settings, onBack = pop, onOpenSchedule = { push(Route.Ready(it)) }) }
                     null -> when (tab) {
-                        MainTab.Projects -> ProjectListScreen(repo, engine, downloads, renders, localVideos, onOpen = { push(Route.Project(it)) }, onOpenResults = { push(Route.Results) }, onLocalCreated = { id ->
+                        MainTab.Projects -> ProjectListScreen(repo, engine, downloads, renders, localVideos, remover, onOpen = { push(Route.Project(it)) }, onOpenResults = { push(Route.Results) }, onLocalCreated = { id ->
                             push(Route.Project(id))
                             scope.launch { transcriber.startAutomatically(id) }
                         })
@@ -530,9 +531,13 @@ private fun ProjectEntity.isFailed() = video == VideoStatus.Failed || transcript
 
 @Composable
 private fun ProjectListScreen(
-    repo: Repository, engine: MediaEngine, downloads: Downloads, renders: Renders, localVideos: LocalVideos, onOpen: (Long) -> Unit,
+    repo: Repository, engine: MediaEngine, downloads: Downloads, renders: Renders, localVideos: LocalVideos, remover: ProjectRemover, onOpen: (Long) -> Unit,
     onOpenResults: () -> Unit, onLocalCreated: (Long) -> Unit,
 ) {
+    var deleting by remember { mutableStateOf<ProjectEntity?>(null) }
+    deleting?.let { target ->
+        DeleteProjectDialog(repo, remover, target, onDismiss = { deleting = null }, onDeleted = { deleting = null })
+    }
     val rendered by remember { repo.db.clips().observeRendered() }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
     val notifier = LocalNotifier.current
@@ -619,7 +624,23 @@ private fun ProjectListScreen(
                 }
                 items(shown, key = { it.id }) { p ->
                     val counts = clipCounts.firstOrNull { it.projectId == p.id }
-                    ProjectCard(repo, engine, downloads, p, counts?.total ?: 0, counts?.selected ?: 0, counts?.rendered ?: 0, onClick = { onOpen(p.id) }, modifier = Modifier.padding(horizontal = ScreenGutter))
+                    // Klik kanan (desktop) atau tahan (iPhone): menu project berisi Buka dan Hapus.
+                    val projectMenu = {
+                        listOf(
+                            NativeMenuItem("Buka project", "folder") { onOpen(p.id) },
+                            NativeMenuItem("Hapus project", "trash", destructive = true) {
+                                val blocked = remover.blockedReason(p.id)
+                                if (blocked != null) notifier.show(blocked) else deleting = p
+                            },
+                        )
+                    }
+                    RightClickMenu(projectMenu) {
+                        ProjectCard(
+                            repo, engine, downloads, p, counts?.total ?: 0, counts?.selected ?: 0, counts?.rendered ?: 0, onClick = { onOpen(p.id) },
+                            onLongClick = { engine.haptic("medium"); engine.actionSheet(p.title, projectMenu()) },
+                            modifier = Modifier.padding(horizontal = ScreenGutter),
+                        )
+                    }
                 }
             }
         }
@@ -670,13 +691,14 @@ private fun ProjectEntity.steps(clipCount: Int, downloading: Double?): List<Step
 @Composable
 private fun ProjectCard(
     repo: Repository, engine: MediaEngine, downloads: Downloads, project: ProjectEntity, clipCount: Int, selected: Int, rendered: Int,
-    onClick: () -> Unit, modifier: Modifier = Modifier,
+    onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val c = ClipMi.colors
     val downloading = if (downloads.active == project.id) downloads.fraction else null
     val steps = project.steps(clipCount, downloading)
     val ready = steps.all { it.tone == Tone.Good }
-    ClipMiCard(modifier, onClick = onClick, padding = PaddingValues(10.dp)) {
+    // Ketuk = buka; tahan (iPhone) = menu aksi project (desktop: klik kanan, lihat RightClickMenu di daftar).
+    ClipMiCard(modifier.clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = onLongClick), padding = PaddingValues(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(112.dp).height(72.dp).clip(RoundedCornerShape(14.dp))) {
                 ProjectThumbnail(repo, engine, project, Modifier.fillMaxSize())
@@ -780,7 +802,7 @@ private fun NewProjectSheet(repo: Repository, downloads: Downloads, onDismiss: (
 @Composable
 private fun ProjectScreen(
     repo: Repository, engine: MediaEngine, downloads: Downloads, renders: Renders, analysis: IosAnalysis, transcriber: IosTranscriber, localVideos: LocalVideos,
-    id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onSchedule: (Long) -> Unit,
+    remover: ProjectRemover, id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit, onSchedule: (Long) -> Unit,
 ) {
     val project by remember(id) { repo.db.projects().observe(id) }.collectAsState(null)
     val clips by remember(id) { repo.db.clips().observe(id) }.collectAsState(emptyList())
@@ -798,6 +820,8 @@ private fun ProjectScreen(
     val scope = rememberCoroutineScope()
     val notifier = LocalNotifier.current
     val transcriptionReady by produceState(false, p.transcriptStatus) { value = transcriber.config() != null }
+    var deletingProject by remember(id) { mutableStateOf(false) }
+    if (deletingProject) DeleteProjectDialog(repo, remover, p, onDismiss = { deletingProject = false }, onDeleted = onBack)
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     confirm?.let { (body, action) ->
         ConfirmDialog("Ganti transkrip?", body, "Lanjutkan", onConfirm = { confirm = null; action() }, onDismiss = { confirm = null })
@@ -869,11 +893,23 @@ private fun ProjectScreen(
         LazyColumn(Modifier.widthIn(max = ReadableWidth).fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = if (renderBar || selecting) 120.dp else 40.dp)) {
             item {
                 Column(Modifier.padding(start = ScreenGutter, end = ScreenGutter, top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(p.title, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOfNotNull(if (p.isYouTube) "YouTube" else "Galeri", p.durationSeconds?.let { Timecode.format(it) }, dayMonth(p.createdAt)).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall, color = c.textMuted,
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(p.title, style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(if (p.isYouTube) "YouTube" else "Galeri", p.durationSeconds?.let { Timecode.format(it) }, dayMonth(p.createdAt)).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = c.textMuted,
+                            )
+                        }
+                        // Aksi berisiko (hapus) di menu, bukan tombol yang menonjol (sama dengan Android).
+                        NativeMenuButton(
+                            listOf(
+                                NativeMenuItem("Hapus project", "trash", destructive = true) {
+                                    val blocked = remover.blockedReason(p.id)
+                                    if (blocked != null) notifier.show(blocked) else deletingProject = true
+                                },
+                            ),
+                            background = c.bg, tint = c.textMuted,
                         )
                     }
                     StatusCard(p, downloads, localVideos, transcriptionReady)

@@ -65,4 +65,10 @@ class Renders(val renderer: IosRenderer, val scope: CoroutineScope) {
     fun unqueue(clipId: Long) {
         queued = queued - clipId
     }
+
+    /** Hapus project: klip [ids] keluar dari antrean, render yang sedang berjalan dihentikan bila milik project itu. */
+    fun cancelClips(ids: Set<Long>) {
+        queued = queued.filterNot { it in ids }
+        if (active in ids) renderer.cancel()
+    }
 }

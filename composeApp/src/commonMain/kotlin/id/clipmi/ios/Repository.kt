@@ -336,6 +336,28 @@ class Repository(val db: AppDatabase, val documents: String) {
     }
 
     /** Menghapus klip permanen beserta video hasil dan sampulnya (jadwal yang memakainya ikut terhapus). */
+    /**
+     * Menghapus project permanen (padanan ProjectActions.delete Android): baris project (klip, transkrip, dan jadwal ikut
+     * terhapus lewat foreign key), video hasil render klipnya di folder aplikasi, folder project (video sumber,
+     * pratinjau, sampul), dan sisa transkripsi. Salinan hasil di Photos/folder hasil desktop tidak disentuh. Proses yang
+     * berjalan untuk project ini dihentikan pemanggil lebih dulu.
+     */
+    suspend fun deleteProject(projectId: Long) {
+        db.clips().forProject(projectId).forEach { clip ->
+            clip.outputPath?.takeIf { !it.contains("://") }?.let { removeItem(absolute(it)) }
+        }
+        db.projects().delete(projectId)
+        removeItem(absolute(projectDir(projectId)))
+        removeItem(absolute("tmp/transcribe-$projectId"))
+    }
+
+    /** Ringkasan untuk konfirmasi hapus project: jumlah klip dan ruang yang dibebaskan (byte). */
+    suspend fun projectFootprint(projectId: Long): Pair<Int, Long> {
+        val clips = db.clips().forProject(projectId)
+        val renders = clips.sumOf { clip -> clip.outputPath?.takeIf { !it.contains("://") }?.let { fileSize(absolute(it)) } ?: 0L }
+        return clips.size to directorySize(absolute(projectDir(projectId))) + renders
+    }
+
     suspend fun deleteClip(clipId: Long) {
         val clip = db.clips().find(clipId) ?: return
         clip.outputPath?.takeIf { !it.contains("://") }?.let { removeItem(absolute(it)) }
