@@ -50,7 +50,10 @@ FFMPEG=ffmpeg-8.1.3
 # bash bawaan macOS masih 3.2.
 source_url() {
     case "$1" in
-        $FREETYPE) echo "https://download.savannah.gnu.org/releases/freetype/$FREETYPE.tar.xz" ;;
+        # Savannah sering 502/504 di runner CI: cermin resmi lain dicoba berurutan (SHA-256 tetap dicek).
+        $FREETYPE) echo "https://download.savannah.gnu.org/releases/freetype/$FREETYPE.tar.xz" \
+            "https://downloads.sourceforge.net/project/freetype/freetype2/2.15.0/$FREETYPE.tar.xz" \
+            "https://download-mirror.savannah.gnu.org/releases/freetype/$FREETYPE.tar.xz" ;;
         $FRIBIDI) echo "https://github.com/fribidi/fribidi/releases/download/v1.0.18/$FRIBIDI.tar.xz" ;;
         $HARFBUZZ) echo "https://github.com/harfbuzz/harfbuzz/releases/download/15.1.0/$HARFBUZZ.tar.xz" ;;
         $LIBASS) echo "https://github.com/libass/libass/releases/download/0.17.5/$LIBASS.tar.xz" ;;
@@ -77,7 +80,17 @@ unpack() {
     local name=$1 file="$SRC/$1.tar.xz"
     if [ ! -f "$file" ]; then
         [ "${DOWNLOAD:-}" = 1 ] || { echo "Tidak ada $file (DOWNLOAD=1 untuk mengunduh)" >&2; exit 1; }
-        curl -fsSL --retry 3 -o "$file.part" "$(source_url "$name")"
+        local url ok=""
+        # shellcheck disable=SC2046
+        for url in $(source_url "$name"); do
+            if curl -fsSL --retry 2 --connect-timeout 30 -o "$file.part" "$url" &&
+                [ "$(sha256 "$file.part")" = "$(source_sha "$name")" ]; then
+                ok=1
+                break
+            fi
+            echo "Gagal dari $url, coba cermin berikutnya" >&2
+        done
+        [ -n "$ok" ] || { echo "Tidak bisa mengunduh $name" >&2; exit 1; }
         mv "$file.part" "$file"
     fi
     [ "$(sha256 "$file")" = "$(source_sha "$name")" ] || { echo "SHA-256 $name tidak cocok" >&2; exit 1; }
