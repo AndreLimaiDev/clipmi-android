@@ -75,6 +75,11 @@ Desktop tidak punya kamera di semua perangkat: selain memindai, bisa **mengetik 
 
 Data yang dikirim biasanya ratusan KB sampai beberapa MB per sinkron, jadi cepat walau lewat hotspot.
 
+**Pengingat jadwal**: tiap perangkat memasang pengingatnya sendiri dari jadwal yang tersinkron, jadi pengingat muncul
+di **semua perangkat** (boleh ganda; diputuskan pengguna 1 Desember 2026 agar tidak ada yang terlewat). Status "sudah
+diposting" ikut sinkron, sehingga pengingat di perangkat lain berhenti setelah sinkron berikutnya. Jadwal yang diubah
+atau dihapus memasang ulang/membatalkan pengingat di perangkat penerima.
+
 ## Video sumber: diambil manual
 
 Setelah sinkron, project tampil lengkap di pengikut tetapi dengan keterangan **"Video sumber belum ada di perangkat
