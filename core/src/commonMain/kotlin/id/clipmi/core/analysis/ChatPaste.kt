@@ -41,10 +41,25 @@ object ChatPaste {
     fun straightQuotes(text: String): String =
         text.replace('\u201C', '"').replace('\u201D', '"').replace('\u201E', '"').replace('\u2033', '"')
 
-    /** Bentuk balasan yang dicoba berurutan: apa adanya, dirapikan, lalu dirapikan dengan kutip lurus. */
+    private const val STRING = """"(?:[^"\\]|\\.)*""""
+
+    /** `"hashtags": "#a", "#b",` (kurung siku hilang saat disalin dari tampilan chat) sampai kunci berikutnya atau `}`. */
+    private val BARE_LIST = Regex("""("(?:hashtags|keywords)"\s*:\s*)($STRING(?:\s*,\s*$STRING)+?)(?=\s*(?:,\s*"[A-Za-z_]+"\s*:|}))""")
+
+    /**
+     * Daftar `hashtags`/`keywords` yang kehilangan kurung siku dikembalikan menjadi array JSON. Aplikasi chat AI di HP
+     * kadang menyalin teks yang sudah diformat, sehingga `["a", "b"]` menjadi `"a", "b"`. Percobaan terakhir saja.
+     */
+    fun bareLists(text: String): String = BARE_LIST.replace(text) { m -> m.groupValues[1] + "[" + m.groupValues[2] + "]" }
+
+    /**
+     * Bentuk balasan yang dicoba berurutan: apa adanya, dirapikan, dirapikan dengan kutip lurus, lalu juga dengan
+     * daftar tanpa kurung siku diperbaiki.
+     */
     fun candidates(text: String): List<String> {
         val cleaned = clean(text)
-        return listOf(text, cleaned, straightQuotes(cleaned)).distinct()
+        val straight = straightQuotes(cleaned)
+        return listOf(text, cleaned, straight, bareLists(cleaned), bareLists(straight)).distinct()
     }
 
     /** Hasil [read] dari bentuk pertama yang terbaca (lihat [candidates]); bila semuanya gagal, galat dari balasan asli. */

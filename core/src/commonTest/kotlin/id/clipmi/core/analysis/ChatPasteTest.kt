@@ -1,5 +1,6 @@
 package id.clipmi.core.analysis
 
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import id.clipmi.core.testing.assertEquals
@@ -59,6 +60,28 @@ class ChatPasteTest {
         // Balasan yang sudah benar dibaca apa adanya (kutip lengkung di dalam teks tidak diubah).
         val fine = "{\"clips\": [{\"title\": \"Kata “jin”\"}]}"
         assertEquals("Kata “jin”", ChatPaste.firstReadable(fine) { ClipImporter.decode(it) }[0].jsonObject.getValue("title").jsonPrimitive.content)
+    }
+
+    @Test
+    fun bareListsFromPhoneCopyAreRepaired() {
+        // Salinan dari aplikasi chat di iPhone (30 Nov 2026): \[ \], kutip lengkung, dan daftar hashtags/keywords tanpa
+        // kurung siku; klip terakhir tanpa series/part.
+        val pasted = """{ “clips”: \[ { "title": "Big Bang: Kenapa Ledakan Justru Menghasilkan Keteraturan?", "start_segment": "S0202", "end_segment": "S0217", "score": 97, "hashtags": \["#kajianislam", "#bigbang"\], “keywords”: "entropi", "kekacauannya rendah", "Big Bang", “reason”: “Analogi es batu.”, “series”: null, “part”: null }, { “title”: “Darwin Ternyata Tidak Seperti yang Kita Bayangkan?”, “start_segment”: “S0070”, “end_segment”: “S0085”, “score”: 93, “hashtags”: "#charlesdarwin", "#sains", “keywords”: "Darwin", "ateis", "Origin of Species", “reason”: “Meluruskan persepsi Al-Qur’an.” } ] }"""
+        assertThrows(AnalysisResultException::class) { ClipImporter.decode(pasted) }
+        val clips = ChatPaste.firstReadable(pasted) { ClipImporter.decode(it) }
+        assertEquals(2, clips.size)
+        fun list(clip: Int, key: String) = clips[clip].jsonObject.getValue(key).jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("#charlesdarwin", "#sains"), list(1, "hashtags"))
+        assertEquals(listOf("Darwin", "ateis", "Origin of Species"), list(1, "keywords"))
+        assertEquals("Meluruskan persepsi Al-Qur’an.", clips[1].jsonObject.getValue("reason").jsonPrimitive.content)
+        assertEquals(listOf("entropi", "kekacauannya rendah", "Big Bang"), list(0, "keywords"))
+        assertEquals(listOf("#kajianislam", "#bigbang"), list(0, "hashtags"))
+    }
+
+    @Test
+    fun bareListsLeaveRealArraysAlone() {
+        val json = """{"clips": [{"title": "A", "hashtags": ["#a", "#b"], "keywords": "satu"}]}"""
+        assertEquals(json, ChatPaste.bareLists(json))
     }
 
     @Test

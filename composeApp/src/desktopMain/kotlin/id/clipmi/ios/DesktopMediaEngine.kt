@@ -475,12 +475,27 @@ class DesktopMediaEngine : MediaEngine {
         send(builder.build(), listener)
     }
 
-    /** Unggah multipart (transkripsi API): [fieldsJson] = isian teks, [filePath] dikirim sebagai [fileField]. */
+    /**
+     * Isian teks multipart. [IosTranscriber] mengirim daftar pasangan `[["model","…"],["language","id"],…]` (urutan tetap
+     * dan nama boleh berulang, misalnya `timestamp_granularities[]`); objek `{"nama":"nilai"}` juga diterima.
+     */
+    internal fun formFields(fieldsJson: String): List<Pair<String, String>> = runCatching {
+        when (val parsed = json.parseToJsonElement(fieldsJson)) {
+            is JsonArray -> parsed.map { pair -> pair.jsonArray.let { it[0].jsonPrimitive.content to it[1].jsonPrimitive.content } }
+            is JsonObject -> parsed.map { (name, value) -> name to value.jsonPrimitive.content }
+            else -> emptyList()
+        }
+    }.getOrElse { throw IllegalArgumentException("Isian form tidak valid: ${it.message}") }
+
+    /** Unggah multipart (transkripsi API): [fieldsJson] = isian teks (lihat [formFields]), [filePath] dikirim sebagai [fileField]. */
     override fun uploadFile(url: String, headersJson: String, fieldsJson: String, filePath: String, fileField: String, mimeType: String, timeoutSeconds: Int, listener: HttpListener) {
         val boundary = "clipmi-" + UUID.randomUUID()
-        val fields = runCatching { json.parseToJsonElement(fieldsJson).jsonObject.mapValues { it.value.jsonPrimitive.content } }.getOrDefault(emptyMap())
+        val fields = runCatching { formFields(fieldsJson) }.getOrElse {
+            listener.finished(0, "", null, it.message)
+            return
+        }
         val bytes = java.io.ByteArrayOutputStream()
-        fun text(value: String) = bytes.write(value.toByteArray())
+        fun text(value: String) = bytes.write(value.toByteArray(Charsets.UTF_8))
         fields.forEach { (name, value) -> text("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n") }
         val file = File(filePath)
         text("--$boundary\r\nContent-Disposition: form-data; name=\"$fileField\"; filename=\"${file.name}\"\r\nContent-Type: $mimeType\r\n\r\n")
