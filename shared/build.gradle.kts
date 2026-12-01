@@ -41,6 +41,12 @@ kotlin {
             dependencies {
                 api(libs.room.runtime)
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.kotlinx.serialization.json)
+            }
+        }
+        commonTest {
+            dependencies {
+                implementation(kotlin("test"))
             }
         }
         if (iosEnabled) {
@@ -52,6 +58,11 @@ kotlin {
         }
         if (desktopEnabled) {
             getByName("desktopMain") {
+                dependencies {
+                    implementation(libs.sqlite.bundled)
+                }
+            }
+            getByName("desktopTest") {
                 dependencies {
                     implementation(libs.sqlite.bundled)
                 }

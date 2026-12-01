@@ -1,6 +1,31 @@
 # Rancangan Sinkron perangkat
 
-Status: rancangan, belum dikerjakan (1 Desember 2026). Disusun dari diskusi dengan pengguna.
+Status: versi pertama dikerjakan 2 Desember 2026 (lihat "Status pengerjaan" di bawah). Disusun dari diskusi dengan
+pengguna.
+
+## Status pengerjaan
+
+Sudah ada (versi pertama):
+- **Fondasi data** (`shared/.../data/sync`): `SyncSchema` (tabel `sync_rows`, `sync_deleted`, `sync_state`, `sync_meta`
+  dan trigger SQLite, dipasang tiap database dibuka di Android, iPhone, desktop; tanpa menaikkan versi Room),
+  `SyncStore` (ekspor perubahan, gabung per baris, kunci alami gaya/kamus, transkrip utuh, hapusan, berkas project
+  per uid). Trigger tidak memakai `OR IGNORE`/`OR REPLACE`: di dalam trigger klausa itu diganti aturan pernyataan luar
+  (Room memakai `OR ABORT`).
+- **Protokol** (`SyncProtocol`, `SyncCrypto`): pemasangan dengan kode 8 huruf (PBKDF2), pesan ChaCha20 + HMAC-SHA256
+  dengan kunci grup, kirim/ambil perubahan, tukar berkas aset (berkas beda isi di path sama disimpan ke
+  `sync/<sha>/<nama>`). Kripto Kotlin murni, dicek terhadap javax.crypto di tes.
+- **Perangkat utama: HP Android** (`app/.../DeviceSync.kt`, server HTTP port 47800 selama ClipMI hidup).
+- **Pengikut: desktop dan iPhone** (`composeApp/.../DeviceSync.kt`), sinkron saat dibuka dan tiap 3 menit.
+- **Layar Pengaturan › Sinkron perangkat** di modul `ui` (sama di ketiga platform).
+- Project baru dari perangkat lain tampil "Video dihapus": unduh ulang/pilih file memakai alur yang sudah ada.
+
+Belum:
+- HP Android sebagai pengikut; iPhone/desktop sebagai perangkat utama.
+- Pencarian otomatis (mDNS); sekarang alamat diketik (alamat terakhir diingat, bisa diubah).
+- Pilihan "Ganti dengan data perangkat utama" saat bergabung (sekarang selalu digabung).
+- Kirim project per berkas `.clipmi` (fondasinya sudah: `SyncStore.changes(projects = …)`).
+- "Ambil video sumber dari perangkat utama" dan cek durasi video yang dipilih ulang.
+- Peringatan jam berselisih ditampilkan setelah sinkron (bukan sebelum).
 
 Satu orang sering memakai beberapa perangkat (mis. HP Android + laptop Windows). Fitur ini menyamakan project milik
 **orang yang sama** di perangkat-perangkatnya. Bukan berbagi antaranggota tim (itu tetap lewat Paket Standar Tim).

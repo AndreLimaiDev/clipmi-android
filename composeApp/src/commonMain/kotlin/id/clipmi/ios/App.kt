@@ -169,6 +169,7 @@ private sealed interface Route {
     data object AiUsage : Route
     data object Results : Route
     data object Data : Route
+    data object DeviceSync : Route
 }
 
 @Composable
@@ -184,6 +185,9 @@ fun App(repo: Repository, engine: MediaEngine) = ClipMiTheme {
         Downloads(repo, engine, scope).also { it.onFinished = { id -> if (!transcriber.startAutomatically(id)) analysis.startAutomatically(id) } }
     }
     val scheduler = remember { IosScheduler(repo, engine) { settings.youtubeKey() } }
+    val deviceSync = remember { DeviceSync(repo, engine, scheduler) }
+    // Pengikut sinkron: sinkron saat dibuka lalu berkala selama aplikasi terbuka.
+    LaunchedEffect(Unit) { deviceSync.runAutomatically() }
     val performance = remember { IosPerformance(repo, renders.renderer, scheduler, settings, ai, scope) }
     val bumpers = remember { IosBumpers(repo, renders.renderer) }
     val localVideos = remember { LocalVideos(repo, renders.renderer) }
@@ -267,6 +271,7 @@ fun App(repo: Repository, engine: MediaEngine) = ClipMiTheme {
                     Route.Corrections -> Box(Modifier.fillMaxSize()) { CorrectionsScreen(repo, onBack = pop) }
                     Route.AiUsage -> Box(Modifier.fillMaxSize()) { AiUsageScreen(repo, onBack = pop) }
                     Route.Data -> Box(Modifier.fillMaxSize()) { DataScreen(repo, downloads, localVideos, onBack = pop) }
+                    Route.DeviceSync -> Box(Modifier.fillMaxSize().statusBarsPadding()) { id.clipmi.android.ui.sync.DeviceSyncScreen(deviceSync, onBack = pop) }
                     Route.Results -> Box(Modifier.fillMaxSize()) {
                         ResultsScreen(
                             repo, engine, renders, onBack = pop,
@@ -299,7 +304,7 @@ fun App(repo: Repository, engine: MediaEngine) = ClipMiTheme {
                             onNewSchedule = { clip, date -> push(Route.ScheduleEdit(clipId = clip, date = date)) },
                         )
                         MainTab.Stats -> StatsScreen(repo, engine, scheduler, downloads, onOpenSchedule = { push(Route.Ready(it)) }, onOpenPerformance = { push(Route.Performance) })
-                        MainTab.Settings -> SettingsScreen(repo, settings, engine, downloads, onAnalysis = { push(Route.AiSettings) }, onTranscription = { push(Route.TranscriptionSettings) }, onBumpers = { push(Route.Bumpers) }, onStyles = { push(Route.Styles()) }, onTeamPack = { push(Route.TeamPack) }, onBackup = { push(Route.Backup) }, open = push)
+                        MainTab.Settings -> SettingsScreen(repo, settings, engine, downloads, deviceSync, onAnalysis = { push(Route.AiSettings) }, onTranscription = { push(Route.TranscriptionSettings) }, onBumpers = { push(Route.Bumpers) }, onStyles = { push(Route.Styles()) }, onTeamPack = { push(Route.TeamPack) }, onBackup = { push(Route.Backup) }, open = push)
                     }
                 }
             }
@@ -354,7 +359,7 @@ private fun BusyKeeper(engine: MediaEngine, busy: () -> Boolean) {
 }
 
 @Composable
-private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: MediaEngine, downloads: Downloads, onAnalysis: () -> Unit, onTranscription: () -> Unit, onBumpers: () -> Unit, onStyles: () -> Unit, onTeamPack: () -> Unit, onBackup: () -> Unit, open: (Route) -> Unit) {
+private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: MediaEngine, downloads: Downloads, deviceSync: DeviceSync, onAnalysis: () -> Unit, onTranscription: () -> Unit, onBumpers: () -> Unit, onStyles: () -> Unit, onTeamPack: () -> Unit, onBackup: () -> Unit, open: (Route) -> Unit) {
     val corrections by remember { repo.db.corrections().observeAll() }.collectAsState(emptyList())
     val usages by remember { repo.db.aiUsages().observeAll() }.collectAsState(emptyList())
     val rendered by remember { repo.db.clips().observeRendered() }.collectAsState(emptyList())
@@ -423,6 +428,15 @@ private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: Medi
                 SaveFolderRow(engine)
                 GroupDivider()
                 SettingsRow("Cadangkan & pulihkan", "Satu file ZIP, sama dengan ClipMI Android", onClick = onBackup)
+                GroupDivider()
+                SettingsRow(
+                    "Sinkron perangkat",
+                    when (deviceSync.settings.role) {
+                        id.clipmi.android.data.sync.SyncRole.Follower -> "Ikut ${deviceSync.settings.hubName ?: "perangkat utama"}"
+                        else -> "Mandiri"
+                    },
+                    onClick = { open(Route.DeviceSync) },
+                )
                 GroupDivider()
                 SettingsRow("Paket Standar Tim", "Gaya, prompt, intro/outro, dan kamus untuk tim", onClick = onTeamPack)
             }

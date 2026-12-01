@@ -80,6 +80,7 @@ fun SettingsScreen(
     onOpenBumpers: () -> Unit = {},
     onOpenResults: () -> Unit = {},
     onOpenData: () -> Unit = {},
+    onOpenSync: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val notifier = LocalNotifier.current
@@ -160,6 +161,17 @@ fun SettingsScreen(
             SettingsRow("Hasil render", if (done == 0) "Belum ada" else "$done video", onClick = onOpenResults)
             GroupDivider()
             SettingsRow("Data & penyimpanan", used?.let { "Terpakai ${formatBytes(it)}" } ?: "Menghitung…", onClick = onOpenData)
+            GroupDivider()
+            val syncRole = remember { container.deviceSync.settings.role }
+            SettingsRow(
+                "Sinkron perangkat",
+                when (syncRole) {
+                    id.clipmi.android.data.sync.SyncRole.Hub -> "Perangkat utama · ${container.deviceSync.settings.peers().size} terpasang"
+                    id.clipmi.android.data.sync.SyncRole.Follower -> "Ikut ${container.deviceSync.settings.hubName ?: "perangkat utama"}"
+                    else -> "Mandiri"
+                },
+                onClick = onOpenSync,
+            )
         }
 
         SettingsGroup("Aplikasi") {

@@ -12,5 +12,13 @@
 	<!-- Hasil render disimpan ke Photos (izin tambah saja). -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>ClipMI menyimpan video klip hasil render ke Foto.</string>
+	<!-- Sinkron perangkat: HTTP ke perangkat utama (HP) di jaringan lokal. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ClipMI menyinkronkan project dengan HP utamamu lewat Wi-Fi atau hotspot yang sama.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

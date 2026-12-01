@@ -2,6 +2,8 @@ package id.clipmi.android.data
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import id.clipmi.android.data.sync.SyncSchema
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -14,7 +16,16 @@ fun AppDatabase.Companion.build(context: Context): AppDatabase =
     Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.NAME)
         .addMigrations(*Migrations.ALL)
         .addCallback(Seeds.onCreate)
+        .addCallback(syncCallback)
         .build()
+
+/** Pencatat perubahan sinkron perangkat ([SyncSchema]), dipasang setiap database dibuka setelah migrasi. */
+private val syncCallback = object : RoomDatabase.Callback() {
+    override fun onOpen(db: SupportSQLiteDatabase) = SyncSchema.ensure(
+        exec = { db.execSQL(it) },
+        columns = { table -> db.query("PRAGMA table_info(`$table`)").use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } } },
+    )
+}
 
 object Migrations {
     /**

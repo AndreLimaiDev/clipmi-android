@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
+import id.clipmi.android.data.sync.SyncSchema
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,9 @@ fun openDatabase(directory: String): AppDatabase =
                     DefaultStyles.captionStyles(now).forEach { connection.execSQL(DefaultStyles.insertSql("caption_styles", it)) }
                     DefaultStyles.frameStyles(now).forEach { connection.execSQL(DefaultStyles.insertSql("frame_styles", it)) }
                 }
+
+                /** Pencatat perubahan sinkron perangkat (setelah migrasi). */
+                override fun onOpen(connection: SQLiteConnection) = SyncSchema.ensure(connection)
             },
         )
         .build()

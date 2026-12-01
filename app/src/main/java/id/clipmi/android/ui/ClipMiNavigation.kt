@@ -1,5 +1,6 @@
 package id.clipmi.android.ui
 
+import id.clipmi.android.ui.sync.DeviceSyncScreen
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalFocusManager
@@ -121,6 +122,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class ReadyRoute(val id: Long)
 @Serializable object PerformanceRoute
 @Serializable object DataRoute
+@Serializable object DeviceSyncRoute
 
 private data class Tab(val route: Any, val label: String, val icon: ImageVector)
 
@@ -221,6 +223,7 @@ fun ClipMiNavigation(container: AppContainer, shared: SharedResult?, onSharedHan
                 composable<PerformanceRoute> { ScreenFrame { PerformanceScreen(container, onBack = { nav.popBackStack() }, onOpenSchedule = { nav.navigate(ReadyRoute(it)) }) } }
                 composable<AccountsRoute> { ScreenFrame { AccountsScreen(container, onBack = { nav.popBackStack() }) } }
                 composable<DataRoute> { ScreenFrame { DataScreen(container, onBack = { nav.popBackStack() }) } }
+                composable<DeviceSyncRoute> { ScreenFrame { DeviceSyncScreen(container.deviceSync, onBack = { nav.popBackStack() }) } }
                 composable<ScheduleEditRoute> {
                     val route = it.toRoute<ScheduleEditRoute>()
                     ScreenFrame { ScheduleEditScreen(container, route.id, route.clipId, route.date, onBack = { nav.popBackStack() }, onSaved = { saved ->
@@ -247,6 +250,7 @@ fun ClipMiNavigation(container: AppContainer, shared: SharedResult?, onSharedHan
                         onOpenBumpers = { nav.navigate(BumpersRoute) },
                         onOpenResults = { nav.navigate(ResultsRoute) },
                         onOpenData = { nav.navigate(DataRoute) },
+                        onOpenSync = { nav.navigate(DeviceSyncRoute) },
                     ) }
                 }
                 composable<TranscriptionSettingsRoute> { ScreenFrame { TranscriptionSettingsScreen(container, onBack = { nav.popBackStack() }) } }

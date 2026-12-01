@@ -8,6 +8,7 @@ import id.clipmi.android.data.build
 import id.clipmi.android.domain.AiClient
 import id.clipmi.android.domain.Backup
 import id.clipmi.android.domain.Analysis
+import id.clipmi.android.domain.DeviceSync
 import id.clipmi.android.domain.Ffmpeg
 import id.clipmi.android.domain.MediaLibrary
 import id.clipmi.android.domain.PerformanceReports
@@ -23,6 +24,7 @@ import id.clipmi.android.domain.Transcripts
 import id.clipmi.android.domain.Workspace
 import id.clipmi.android.domain.YtDlp
 import id.clipmi.android.security.SecretStore
+import kotlinx.coroutines.launch
 
 /** Dependency injection manual (tanpa framework DI) agar build dan waktu buka aplikasi tetap ringan. */
 class AppContainer(app: Application) {
@@ -45,6 +47,13 @@ class AppContainer(app: Application) {
     val teamPacks: TeamPacks by lazy { TeamPacks(app, database, workspace, settings, media) }
     val backup: Backup by lazy { Backup(app, database, workspace) }
     val updates: id.clipmi.android.domain.Updates by lazy { id.clipmi.android.domain.Updates(database.settings()) }
+
+    /** Sinkron perangkat: data dari perangkat lain bisa membawa jadwal baru, jadi alarm pengingat dipasang ulang. */
+    val deviceSync: DeviceSync by lazy {
+        DeviceSync(app, database, workspace) {
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { id.clipmi.android.reminders.ReminderAlarm.arm(app) }
+        }
+    }
 }
 
 class ClipMiApp : Application() {
@@ -56,6 +65,8 @@ class ClipMiApp : Application() {
         id.clipmi.android.ui.theme.installClipMiFonts()
         container = AppContainer(this)
         createNotificationChannels()
+        // Perangkat utama sinkron: server berjalan selama ClipMI hidup.
+        container.deviceSync.start()
     }
 
     private fun createNotificationChannels() {
