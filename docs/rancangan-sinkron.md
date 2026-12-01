@@ -17,11 +17,16 @@ Sudah ada (versi pertama):
 - **Perangkat utama: HP Android** (`app/.../DeviceSync.kt`, server HTTP port 47800 selama ClipMI hidup).
 - **Pengikut: desktop dan iPhone** (`composeApp/.../DeviceSync.kt`), sinkron saat dibuka dan tiap 3 menit.
 - **Layar Pengaturan › Sinkron perangkat** di modul `ui` (sama di ketiga platform).
+- **Pemasangan lewat QR (seperti WhatsApp Web, 2 Desember 2026)**: laptop/iPhone menampilkan QR (`QrPairing`,
+  token 16 byte sekali pakai, dirender qrose), HP utama memindai (CameraX + ZXing, tanpa Google Play Services).
+  Pengikut mencari HP sendiri dengan mencoba port 47800 di semua alamat /24 jaringannya (±6 detik, tanpa mDNS/UDP,
+  jadi jalan di hotspot dan di iPhone tanpa izin multicast), lalu mencoba tersambung tiap 2 detik sampai QR-nya
+  dipindai. Alamat + kode tetap ada sebagai cadangan. Pengikut yang alamat HP-nya berganti mencari ulang otomatis
+  (HP dengan grup yang sama).
 - Project baru dari perangkat lain tampil "Video dihapus": unduh ulang/pilih file memakai alur yang sudah ada.
 
 Belum:
 - HP Android sebagai pengikut; iPhone/desktop sebagai perangkat utama.
-- Pencarian otomatis (mDNS); sekarang alamat diketik (alamat terakhir diingat, bisa diubah).
 - Pilihan "Ganti dengan data perangkat utama" saat bergabung (sekarang selalu digabung).
 - Kirim project per berkas `.clipmi` (fondasinya sudah: `SyncStore.changes(projects = …)`).
 - "Ambil video sumber dari perangkat utama" dan cek durasi video yang dipilih ulang.

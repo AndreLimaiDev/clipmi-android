@@ -1,5 +1,6 @@
 package id.clipmi.android.ui
 
+import id.clipmi.android.ui.screens.QrScanner
 import id.clipmi.android.ui.sync.DeviceSyncScreen
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -223,7 +224,7 @@ fun ClipMiNavigation(container: AppContainer, shared: SharedResult?, onSharedHan
                 composable<PerformanceRoute> { ScreenFrame { PerformanceScreen(container, onBack = { nav.popBackStack() }, onOpenSchedule = { nav.navigate(ReadyRoute(it)) }) } }
                 composable<AccountsRoute> { ScreenFrame { AccountsScreen(container, onBack = { nav.popBackStack() }) } }
                 composable<DataRoute> { ScreenFrame { DataScreen(container, onBack = { nav.popBackStack() }) } }
-                composable<DeviceSyncRoute> { ScreenFrame { DeviceSyncScreen(container.deviceSync, onBack = { nav.popBackStack() }) } }
+                composable<DeviceSyncRoute> { ScreenFrame { DeviceSyncScreen(container.deviceSync, onBack = { nav.popBackStack() }, scanner = { onResult, onClose -> QrScanner(onResult, onClose) }) } }
                 composable<ScheduleEditRoute> {
                     val route = it.toRoute<ScheduleEditRoute>()
                     ScreenFrame { ScheduleEditScreen(container, route.id, route.clipId, route.date, onBack = { nav.popBackStack() }, onSaved = { saved ->

@@ -158,4 +158,47 @@ class SyncProtocolTest {
         phone.settings.becomeHub()
         assertFailsWith<SyncException> { follower.sync() }
     }
+
+    @Test
+    fun pairByScanningFollowerQr(): Unit = runBlocking {
+        val phone = device()
+        phone.settings.becomeHub()
+        val hub = SyncHub(phone.store, phone.fileStore, phone.settings) { "HP Andre" }
+        val laptop = device()
+        val follower = SyncFollower(laptop.store, laptop.fileStore, laptop.settings) { _, body -> hub.handle(body) }
+
+        // Penemuan: perangkat utama menjawab dengan nama dan grupnya.
+        val found = follower.probe("192.168.1.5:47800")!!
+        assertEquals("HP Andre", found.name)
+        assertEquals(phone.settings.group, found.group)
+
+        val qr = follower.startQr()
+        // Sebelum dipindai: menunggu, belum terpasang.
+        assertEquals(false, follower.pairWithQr(found.address, "Laptop"))
+        assertEquals(SyncRole.Standalone, laptop.settings.role)
+        // QR lain (bukan ClipMI, atau token berbeda) ditolak.
+        assertTrue(hub.acceptQr("https://example.com") != null)
+        // HP memindai QR laptop, lalu percobaan berikutnya berhasil.
+        assertEquals(null, hub.acceptQr(qr))
+        assertEquals(true, follower.pairWithQr(found.address, "Laptop"))
+        assertEquals(SyncRole.Follower, laptop.settings.role)
+        assertEquals(listOf("Laptop"), phone.settings.peers().map { it.name })
+        assertEquals(0, follower.sync().problems.size)
+
+        // QR sekali pakai: perangkat lain yang menyalin isi QR tidak bisa memakainya lagi.
+        val other = device()
+        val thief = SyncFollower(other.store, other.fileStore, other.settings) { _, body -> hub.handle(body) }
+        thief.startQr()
+        assertEquals(false, thief.pairWithQr(found.address, "Penyusup"))
+        assertEquals(listOf("Laptop"), phone.settings.peers().map { it.name })
+    }
+
+    @Test
+    fun qrTextRoundTrip() {
+        val token = SyncCrypto.randomBytes(16)
+        val (device, parsed) = QrPairing.parse(QrPairing.text("abc123", token))!!
+        assertEquals("abc123", device)
+        assertContentEquals(token, parsed)
+        assertEquals(null, QrPairing.parse("CLIPMI-SYNC:1:abc:zz"))
+    }
 }

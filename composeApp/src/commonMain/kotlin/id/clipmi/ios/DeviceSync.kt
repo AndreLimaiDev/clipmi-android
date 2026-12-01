@@ -1,5 +1,6 @@
 package id.clipmi.ios
 
+import id.clipmi.android.data.sync.FoundHub
 import id.clipmi.android.data.sync.SyncException
 import id.clipmi.android.data.sync.SyncFiles
 import id.clipmi.android.data.sync.SyncFollower
@@ -9,11 +10,15 @@ import id.clipmi.android.data.sync.SyncRole
 import id.clipmi.android.data.sync.SyncSettings
 import id.clipmi.android.data.sync.SyncStore
 import id.clipmi.android.ui.sync.DeviceSyncController
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -50,8 +55,37 @@ class DeviceSync(private val repo: Repository, private val engine: MediaEngine, 
         follower.pair(normalizeAddress(address), code, deviceName)
     }
 
+    override fun startQr(): String = follower.startQr()
+
+    override suspend fun pairWithQr(address: String): Boolean = lock.withLock { follower.pairWithQr(address, deviceName) }
+
+    /**
+     * Mencari perangkat utama: semua alamat di jaringan /24 perangkat ini dicoba bersamaan di port sinkron (±1–3 detik).
+     * Tanpa mDNS/siaran UDP, jadi jalan juga di hotspot HP dan di iPhone tanpa izin multicast.
+     */
+    override suspend fun findHubs(): List<FoundHub> = coroutineScope {
+        val own = localIpv4Addresses()
+        own.flatMap { ip -> (1..254).map { "${ip.substringBeforeLast('.')}.$it" }.filter { it != ip } }.distinct()
+            .map { host -> async { probe("$host:$DEFAULT_PORT") } }.awaitAll().filterNotNull()
+    }
+
+    private suspend fun probe(address: String): FoundHub? {
+        val result = engine.http("POST", "http://$address/clipmi-sync", mapOf("Content-Type" to "application/json"), """{"discover":1}""", PROBE_SECONDS)
+        if (result.error != null || result.status != 200) return null
+        val reply = runCatching { Json.parseToJsonElement(result.body).jsonObject }.getOrNull() ?: return null
+        if (reply["clipmi"]?.jsonPrimitive?.contentOrNull != "hub") return null
+        return FoundHub(address, reply["name"]?.jsonPrimitive?.contentOrNull ?: address, reply["group"]?.jsonPrimitive?.contentOrNull)
+    }
+
     override suspend fun syncNow(): SyncReport = lock.withLock {
-        val report = follower.sync()
+        val report = try {
+            follower.sync()
+        } catch (e: HubUnreachable) {
+            // Alamat HP berganti (Wi-Fi lain, hotspot): cari perangkat utama grup ini lalu coba lagi.
+            val moved = findHubs().firstOrNull { it.group != null && it.group == settings.group } ?: throw e
+            settings.setHubAddress(moved.address)
+            follower.sync()
+        }
         // Jadwal dari perangkat lain: pengingat di perangkat ini dipasang ulang.
         if (report.received > 0) runCatching { scheduler.armReminders() }
         report
@@ -73,7 +107,7 @@ class DeviceSync(private val repo: Repository, private val engine: MediaEngine, 
     private suspend fun post(address: String, body: String): String {
         val result = engine.http("POST", "http://$address/clipmi-sync", mapOf("Content-Type" to "application/json"), body, 180)
         if (result.error != null || result.status == 0) {
-            throw SyncException("Perangkat utama tidak terjangkau di $address. Pastikan satu Wi-Fi/hotspot dan ClipMI terbuka di sana.")
+            throw HubUnreachable("Perangkat utama tidak terjangkau di $address. Pastikan satu Wi-Fi/hotspot dan ClipMI terbuka di sana.")
         }
         if (result.status != 200) {
             val message = runCatching { Json.parseToJsonElement(result.body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
@@ -88,8 +122,11 @@ class DeviceSync(private val repo: Repository, private val engine: MediaEngine, 
         return if (':' in trimmed) trimmed else "$trimmed:$DEFAULT_PORT"
     }
 
+    private class HubUnreachable(message: String) : Exception(message)
+
     companion object {
         const val DEFAULT_PORT = 47800
+        private const val PROBE_SECONDS = 3
         const val INTERVAL_MS = 3 * 60_000L
     }
 }

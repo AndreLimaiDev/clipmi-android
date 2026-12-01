@@ -29,7 +29,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.clipmi.android.data.nowMillis
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import id.clipmi.android.data.sync.FoundHub
 import id.clipmi.android.data.sync.PairingCode
+import id.clipmi.android.data.sync.SyncException
+import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 import id.clipmi.android.data.sync.SyncReport
 import id.clipmi.android.data.sync.SyncRole
 import id.clipmi.android.data.sync.SyncSettings
@@ -69,11 +78,28 @@ interface DeviceSyncController {
     suspend fun pair(address: String, code: String)
     suspend fun syncNow(): SyncReport
     fun leave()
+
+    /** Pengikut: isi QR baru untuk dipindai perangkat utama. */
+    fun startQr(): String = throw SyncException("Perangkat ini belum bisa ikut perangkat lain.")
+
+    /** Pengikut: perangkat utama ClipMI di jaringan yang sama dengan perangkat ini. */
+    suspend fun findHubs(): List<FoundHub> = emptyList()
+
+    /** Pengikut: tersambung bila QR sudah dipindai di perangkat utama [address] (false = belum). */
+    suspend fun pairWithQr(address: String): Boolean = false
+
+    /** Perangkat utama: QR dari perangkat lain dipindai; pesan galat atau null bila diterima. */
+    fun acceptQr(text: String): String? = "Perangkat ini bukan perangkat utama."
 }
 
 /** Pengaturan › Sinkron perangkat (sama di Android, iPhone, dan desktop). Lihat docs/rancangan-sinkron.md. */
 @Composable
-fun DeviceSyncScreen(controller: DeviceSyncController, onBack: () -> Unit) {
+fun DeviceSyncScreen(
+    controller: DeviceSyncController,
+    onBack: () -> Unit,
+    /** Pemindai QR kamera (perangkat utama di HP); null = tidak ada kamera. */
+    scanner: (@Composable (onResult: (String) -> Unit, onClose: () -> Unit) -> Unit)? = null,
+) {
     val c = ClipMi.colors
     val scope = rememberCoroutineScope()
     val notifier = LocalNotifier.current
@@ -85,6 +111,30 @@ fun DeviceSyncScreen(controller: DeviceSyncController, onBack: () -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     val role = remember(version) { settings.role }
     val shown = choosing ?: role
+    var scanning by remember { mutableStateOf(false) }
+
+    if (scanning && scanner != null) {
+        scanner({ text ->
+            scanning = false
+            val problem = controller.acceptQr(text)
+            notifier.show(problem ?: "QR terbaca. Perangkat itu tersambung dalam beberapa detik.")
+            version++
+        }, { scanning = false })
+        return
+    }
+
+    // Pengikut yang baru dipasangkan lewat QR: sinkron pertama, lalu tampilkan statusnya.
+    val afterPaired: () -> Unit = {
+        scope.launch {
+            busy = "Sinkron pertama…"
+            runCatching { controller.syncNow() }
+                .onSuccess { notifier.show("Terpasang. " + it.summary()) }
+                .onFailure { notifier.show("Terpasang, tetapi sinkron pertama gagal: ${it.message}") }
+            busy = null
+            choosing = null
+            version++
+        }
+    }
 
     LaunchedEffect(Unit) {
         // Status "terakhir sinkron" dan daftar pengikut ikut diperbarui selama layar terbuka.
@@ -143,7 +193,7 @@ fun DeviceSyncScreen(controller: DeviceSyncController, onBack: () -> Unit) {
             }
 
             when {
-                role == SyncRole.Hub && shown == SyncRole.Hub -> HubSection(controller, version, onRegenerate = { confirm = SyncRole.Hub })
+                role == SyncRole.Hub && shown == SyncRole.Hub -> HubSection(controller, version, onScan = if (scanner != null) ({ scanning = true }) else null, onRegenerate = { confirm = SyncRole.Hub })
                 role == SyncRole.Follower && shown == SyncRole.Follower -> FollowerSection(controller, version, busy, onSync = {
                     if (busy == null) scope.launch {
                         busy = "Menyinkronkan…"
@@ -154,7 +204,7 @@ fun DeviceSyncScreen(controller: DeviceSyncController, onBack: () -> Unit) {
                         version++
                     }
                 }, onLeave = { confirm = SyncRole.Standalone }, onAddress = { controller.settings.setHubAddress(it); version++ })
-                shown == SyncRole.Follower -> PairForm(busy) { address, code ->
+                shown == SyncRole.Follower && busy == null -> QrPairSection(controller, onPaired = { afterPaired() }, manual = { busy2 -> PairForm(busy2) { address, code ->
                     scope.launch {
                         busy = "Memasangkan…"
                         runCatching {
@@ -168,7 +218,8 @@ fun DeviceSyncScreen(controller: DeviceSyncController, onBack: () -> Unit) {
                         choosing = null
                         version++
                     }
-                }
+                } })
+                shown == SyncRole.Follower -> ClipMiCard { Text(busy ?: "", style = MaterialTheme.typography.bodyMedium, color = c.accent) }
                 else -> Unit
             }
         }
@@ -176,7 +227,7 @@ fun DeviceSyncScreen(controller: DeviceSyncController, onBack: () -> Unit) {
 }
 
 @Composable
-private fun HubSection(controller: DeviceSyncController, version: Int, onRegenerate: () -> Unit) {
+private fun HubSection(controller: DeviceSyncController, version: Int, onScan: (() -> Unit)?, onRegenerate: () -> Unit) {
     val c = ClipMi.colors
     var code by remember { mutableStateOf(controller.startPairing()) }
     var issuedAt by remember { mutableStateOf(nowMillis()) }
@@ -192,9 +243,21 @@ private fun HubSection(controller: DeviceSyncController, version: Int, onRegener
     val addresses = remember(version) { controller.hubAddresses() }
     val peers = remember(version) { controller.settings.peers() }
 
+    var manual by remember { mutableStateOf(onScan == null) }
     SectionLabel("Pasangkan perangkat lain")
-    ClipMiCard(spacing = 12.dp) {
-        Text("Di laptop/HP lain: Pengaturan › Sinkron perangkat › Ikut perangkat utama, lalu isi:", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    if (onScan != null) {
+        ClipMiCard(spacing = 12.dp) {
+            Text(
+                "Di laptop/HP lain buka Pengaturan › Sinkron perangkat › Ikut perangkat utama. QR tampil di sana; pindai dari HP ini (seperti WhatsApp Web).",
+                style = MaterialTheme.typography.bodySmall, color = c.textMuted,
+            )
+            PrimaryButton("Pindai QR", onClick = onScan, modifier = Modifier.fillMaxWidth())
+            if (addresses.isEmpty()) Text("HP ini belum tersambung ke Wi-Fi atau hotspot.", style = MaterialTheme.typography.bodySmall, color = c.warn)
+        }
+        if (!manual) GhostButton("Pakai alamat dan kode", onClick = { manual = true })
+    }
+    if (manual) ClipMiCard(spacing = 12.dp) {
+        Text("Di laptop/HP lain: Pengaturan › Sinkron perangkat › Ikut perangkat utama › Isi alamat dan kode, lalu isi:", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Alamat", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
             if (addresses.isEmpty()) {
@@ -268,6 +331,61 @@ private fun FollowerSection(controller: DeviceSyncController, version: Int, busy
             GhostButton("Putuskan sinkron", onClick = onLeave, danger = true)
         }
     }
+}
+
+@Composable
+private fun QrPairSection(controller: DeviceSyncController, onPaired: () -> Unit, manual: @Composable (String?) -> Unit) {
+    val c = ClipMi.colors
+    var showManual by remember { mutableStateOf(false) }
+    if (showManual) {
+        manual(null)
+        GhostButton("Kembali ke QR", onClick = { showManual = false })
+        return
+    }
+    val qr = remember { runCatching { controller.startQr() }.getOrNull() }
+    var status by remember { mutableStateOf("Mencari perangkat utama di jaringan ini…") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(qr) {
+        if (qr == null) return@LaunchedEffect
+        var hubs = emptyList<FoundHub>()
+        var scannedAt = 0L
+        while (true) {
+            if (hubs.isEmpty() && nowMillis() - scannedAt > 6_000 || nowMillis() - scannedAt > 30_000) {
+                hubs = runCatching { controller.findHubs() }.getOrDefault(emptyList())
+                scannedAt = nowMillis()
+                status = hubs.firstOrNull()?.let { "Ditemukan ${it.name}. Di HP itu: Pengaturan › Sinkron perangkat › Pindai QR, lalu arahkan kamera ke QR ini." }
+                    ?: "Belum menemukan perangkat utama. Pastikan HP satu Wi-Fi/hotspot dengan perangkat ini, dan ClipMI di HP terbuka sebagai Perangkat utama."
+            }
+            for (hub in hubs) {
+                val paired = try {
+                    controller.pairWithQr(hub.address)
+                } catch (e: Exception) {
+                    problem = e.message
+                    false
+                }
+                if (paired) {
+                    onPaired()
+                    return@LaunchedEffect
+                }
+            }
+            delay(2_000)
+        }
+    }
+    ClipMiCard(spacing = 12.dp) {
+        Text("Pindai QR ini dari HP utama", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = c.text)
+        if (qr != null) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Latar putih selalu (juga di tema gelap) supaya kamera mudah membaca.
+                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp)) {
+                    Image(rememberQrCodePainter(qr), contentDescription = "QR sinkron perangkat", modifier = Modifier.size(220.dp))
+                }
+            }
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = c.textBody)
+        problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.warn) }
+        Text("Project yang sudah ada di perangkat ini ikut digabung ke perangkat utama.", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+    }
+    GhostButton("Isi alamat dan kode manual", onClick = { showManual = true })
 }
 
 @Composable

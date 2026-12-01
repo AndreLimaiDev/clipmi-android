@@ -177,6 +177,31 @@ object PairingCode {
 }
 
 /**
+ * QR pemasangan yang ditampilkan perangkat pengikut dan dipindai perangkat utama (seperti WhatsApp Web):
+ * `CLIPMI-SYNC:1:<id perangkat>:<token 16 byte hex>`. Token hanya lewat kamera, jadi kunci pemasangan tidak pernah
+ * lewat jaringan.
+ */
+object QrPairing {
+    private const val PREFIX = "CLIPMI-SYNC:1:"
+
+    fun text(device: String, token: ByteArray) = PREFIX + device + ":" + SyncCrypto.hex(token)
+
+    /** (id perangkat, token) dari isi QR, atau null bila bukan QR sinkron ClipMI. */
+    fun parse(text: String): Pair<String, ByteArray>? {
+        val rest = text.trim().takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX) ?: return null
+        val device = rest.substringBefore(':')
+        val hex = rest.substringAfter(':', "")
+        if (device.isEmpty() || hex.length != 32 || hex.any { it !in "0123456789abcdef" }) return null
+        return device to ByteArray(16) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
+
+    internal fun key(token: ByteArray, salt: ByteArray) = SyncCrypto.hmacSha256(token, salt + "clipmi-qr".encodeToByteArray())
+}
+
+/** Perangkat utama yang ditemukan di jaringan. */
+class FoundHub(val address: String, val name: String, val group: String?)
+
+/**
  * Sisi perangkat utama: menjawab permintaan pengikut ([handle], satu POST per permintaan). Pemasangan hanya bisa selama
  * kode dari [startPairing] berlaku.
  */
@@ -189,6 +214,9 @@ class SyncHub(
     private var pairing: String? = null
     private var pairingUntil = 0L
     private var pairingFailures = 0
+
+    /** QR yang sudah dipindai: id perangkat -> (token, berlaku sampai). */
+    private val scanned = mutableMapOf<String, Pair<ByteArray, Long>>()
 
     /** Berubah setiap ada data diterima dari pengikut (layar boleh memuat ulang). */
     var onChanged: (() -> Unit)? = null
@@ -205,9 +233,24 @@ class SyncHub(
         pairing = null
     }
 
+    /**
+     * QR dari layar perangkat pengikut dipindai di sini: perangkat itu boleh tersambung selama 10 menit berikutnya.
+     * Mengembalikan pesan galat, atau null bila QR diterima.
+     */
+    fun acceptQr(text: String): String? {
+        val (device, token) = QrPairing.parse(text) ?: return "Ini bukan QR sinkron ClipMI. Pindai QR di Pengaturan › Sinkron perangkat pada laptop/HP lain."
+        if (settings.role != SyncRole.Hub) return "Perangkat ini bukan perangkat utama."
+        scanned[device] = token to nowMillis() + 10 * 60_000L
+        return null
+    }
+
     suspend fun handle(request: String): String {
         val raw = runCatching { Json.parseToJsonElement(request).jsonObject }.getOrNull() ?: return error("Permintaan tidak dikenal.")
         raw["pair"]?.let { return pair(it.jsonObject) }
+        if (raw.containsKey("discover")) {
+            if (settings.role != SyncRole.Hub) return error("Perangkat ini bukan perangkat utama sinkron.")
+            return buildJsonObject { put("clipmi", "hub"); put("name", deviceName()); put("group", settings.group) }.toString()
+        }
         val secret = settings.secret
         val group = settings.group
         if (settings.role != SyncRole.Hub || secret == null || group == null) return error("Perangkat ini bukan perangkat utama sinkron.")
@@ -273,18 +316,31 @@ class SyncHub(
     }
 
     private fun pair(request: JsonObject): String {
-        val code = pairing
-        if (code == null || nowMillis() > pairingUntil) return error("Pemasangan belum dibuka di perangkat utama. Buka Pengaturan › Sinkron perangkat di sana.")
+        if (settings.role != SyncRole.Hub) return error("Perangkat ini bukan perangkat utama sinkron.")
         val device = request.text("d") ?: return error("Permintaan tidak lengkap.")
         val name = request.text("name")?.take(60) ?: "Perangkat"
         val salt = decode64(request.text("salt") ?: "")
         val nonce = decode64(request.text("n") ?: "")
-        val key = PairingCode.key(code, salt)
+        val byQr = request.text("mode") == "qr"
+        val key = if (byQr) {
+            val token = scanned[device]?.takeIf { it.second > nowMillis() }?.first
+                ?: return error("Pindai QR di layar perangkat ini dari perangkat utama.", code = "waiting")
+            QrPairing.key(token, salt)
+        } else {
+            val code = pairing
+            if (code == null || nowMillis() > pairingUntil) return error("Pemasangan belum dibuka di perangkat utama. Buka Pengaturan › Sinkron perangkat di sana.")
+            PairingCode.key(code, salt)
+        }
         val proof = SyncCrypto.hmacSha256(key, "pair|$device|".encodeToByteArray() + nonce)
         if (!SyncCrypto.same(proof, decode64(request.text("proof") ?: ""))) {
+            if (byQr) {
+                scanned.remove(device)
+                return error("QR tidak cocok. Tampilkan QR baru lalu pindai lagi.")
+            }
             if (++pairingFailures >= 5) pairing = null
             return error("Kode pemasangan salah.")
         }
+        scanned.remove(device)
         val group = settings.group ?: return error("Perangkat ini bukan perangkat utama sinkron.")
         val secret = settings.secret ?: return error("Perangkat ini bukan perangkat utama sinkron.")
         settings.savePeers(settings.peers().filterNot { it.device == device } + SyncPeer(device, name, nowMillis()))
@@ -309,24 +365,57 @@ class SyncFollower(
     private val settings: SyncSettings,
     private val post: suspend (address: String, body: String) -> String,
 ) {
+    private var qrToken: ByteArray? = null
+
     /** Memasangkan ke perangkat utama di [address] (host:port) dengan [code]; berhasil = perangkat ini jadi pengikut. */
     suspend fun pair(address: String, code: String, deviceName: String) {
         val salt = SyncCrypto.randomBytes(16)
+        if (!requestPair(address, deviceName, salt, PairingCode.key(code, salt), mode = null)) {
+            throw SyncException("Pemasangan belum dibuka di perangkat utama.")
+        }
+    }
+
+    /** Isi QR baru untuk dipindai perangkat utama (token sekali pakai). */
+    fun startQr(): String {
+        val token = SyncCrypto.randomBytes(16)
+        qrToken = token
+        return QrPairing.text(settings.device, token)
+    }
+
+    /**
+     * Mencoba tersambung ke perangkat utama di [address] dengan QR dari [startQr]. false = QR belum dipindai di sana
+     * (coba lagi sebentar lagi); true = terpasang.
+     */
+    suspend fun pairWithQr(address: String, deviceName: String): Boolean {
+        val token = qrToken ?: throw SyncException("Tampilkan QR dulu.")
+        val salt = SyncCrypto.randomBytes(16)
+        return requestPair(address, deviceName, salt, QrPairing.key(token, salt), mode = "qr").also { if (it) qrToken = null }
+    }
+
+    /** Perangkat utama ClipMI di [address], atau null bila tidak ada yang menjawab sebagai perangkat utama. */
+    suspend fun probe(address: String): FoundHub? = runCatching {
+        val reply = Json.parseToJsonElement(post(address, DISCOVER)).jsonObject
+        if (reply.text("clipmi") != "hub") null else FoundHub(address, reply.text("name") ?: address, reply.text("group"))
+    }.getOrNull()
+
+    private suspend fun requestPair(address: String, deviceName: String, salt: ByteArray, key: ByteArray, mode: String?): Boolean {
         val nonce = SyncCrypto.randomBytes(12)
-        val key = PairingCode.key(code, salt)
         val device = settings.device
         val request = buildJsonObject {
             put("pair", buildJsonObject {
                 put("d", device); put("name", deviceName); put("salt", encode64(salt)); put("n", encode64(nonce))
+                mode?.let { put("mode", it) }
                 put("proof", encode64(SyncCrypto.hmacSha256(key, "pair|$device|".encodeToByteArray() + nonce)))
             })
         }
         val reply = Json.parseToJsonElement(post(address, request.toString())).jsonObject
+        if (reply.text("code") == "waiting") return false
         reply.text("error")?.let { throw SyncException(it) }
         val body = Envelope.open(key, "pair", reply)
         settings.becomeFollower(body.text("group")!!, decode64(body.text("secret")!!), address, body.text("name") ?: "Perangkat utama")
         // Semua data di sini dikirim pada sinkron pertama (digabung dengan data perangkat utama).
         store.setMeta(CURSOR, null)
+        return true
     }
 
     /** Satu putaran sinkron. */
@@ -404,6 +493,7 @@ class SyncFollower(
 
     companion object {
         const val CURSOR = "follower_cursor"
+        private const val DISCOVER = "{\"discover\":1}"
     }
 }
 

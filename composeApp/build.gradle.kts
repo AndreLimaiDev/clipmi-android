@@ -89,6 +89,14 @@ kotlin {
                     implementation(files(opencvSlim))
                 }
             }
+            // Tes: QR sinkron dari qrose dirender lalu dibaca ZXing (pembaca yang sama dengan pemindai di HP).
+            getByName("desktopTest") {
+                dependencies {
+                    implementation(kotlin("test"))
+                    implementation(libs.qrose)
+                    implementation(libs.zxing.core)
+                }
+            }
         }
     }
 }

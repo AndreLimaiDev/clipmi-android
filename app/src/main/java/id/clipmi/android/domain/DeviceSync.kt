@@ -150,6 +150,11 @@ class DeviceSync(context: Context, db: AppDatabase, private val workspace: Works
 
     override fun stopPairing() = hub.stopPairing()
 
+    override fun acceptQr(text: String): String? {
+        start()
+        return hub.acceptQr(text)
+    }
+
     override suspend fun pair(address: String, code: String) = throw SyncException("HP Android belum bisa ikut perangkat lain.")
 
     override suspend fun syncNow(): SyncReport = throw SyncException("HP Android belum bisa ikut perangkat lain.")

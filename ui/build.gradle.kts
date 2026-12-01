@@ -38,6 +38,7 @@ kotlin {
         commonMain {
             dependencies {
                 implementation(project(":shared"))
+                implementation(libs.qrose)
                 api(libs.cmp.runtime)
                 api(libs.cmp.foundation)
                 api(libs.cmp.ui)
