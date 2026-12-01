@@ -1,45 +1,45 @@
 package id.clipmi.ios
 
-import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
-import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.toKString
+import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.value
 import platform.posix.AF_INET
-import platform.posix.INET_ADDRSTRLEN
-import platform.posix.freeifaddrs
-import platform.posix.getifaddrs
-import platform.posix.ifaddrs
-import platform.posix.inet_ntop
+import platform.posix.SOCK_DGRAM
+import platform.posix.close
+import platform.posix.connect
+import platform.posix.getsockname
 import platform.posix.sockaddr_in
+import platform.posix.socket
+import platform.posix.socklen_tVar
 
-/** getifaddrs: alamat IPv4 tiap antarmuka (Wi-Fi en0, hotspot bridge, dll.). */
+/**
+ * Alamat IPv4 yang dipakai iPhone di jaringan lokal: soket UDP "disambungkan" ke alamat luar (tanpa mengirim paket),
+ * lalu alamat lokal pilihan sistem dibaca (getsockname). Hanya fungsi soket POSIX dasar.
+ */
 @OptIn(ExperimentalForeignApi::class)
 actual fun localIpv4Addresses(): List<String> = memScoped {
-    val head = alloc<CPointerVar<ifaddrs>>()
-    if (getifaddrs(head.ptr) != 0) return@memScoped emptyList()
-    val result = mutableListOf<String>()
+    val fd = socket(AF_INET, SOCK_DGRAM, 0)
+    if (fd < 0) return@memScoped emptyList()
     try {
-        var cursor = head.value
-        while (cursor != null) {
-            val entry = cursor.pointed
-            val address = entry.ifa_addr
-            if (address != null && address.pointed.sa_family.toInt() == AF_INET) {
-                val buffer = allocArray<ByteVar>(INET_ADDRSTRLEN)
-                val sin = address.reinterpret<sockaddr_in>()
-                if (inet_ntop(AF_INET, sin.pointed.sin_addr.ptr, buffer, INET_ADDRSTRLEN.convert()) != null) result += buffer.toKString()
-            }
-            cursor = entry.ifa_next
-        }
+        val target = alloc<sockaddr_in>()
+        target.sin_family = AF_INET.convert()
+        // Port 53 dan 8.8.8.8 dalam urutan byte jaringan (big-endian) pada CPU little-endian.
+        target.sin_port = 0x3500.convert()
+        target.sin_addr.s_addr = 0x08080808u
+        if (connect(fd, target.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0) return@memScoped emptyList()
+        val local = alloc<sockaddr_in>()
+        val length = alloc<socklen_tVar>()
+        length.value = sizeOf<sockaddr_in>().convert()
+        if (getsockname(fd, local.ptr.reinterpret(), length.ptr) != 0) return@memScoped emptyList()
+        val raw = local.sin_addr.s_addr
+        val ip = (0 until 4).joinToString(".") { ((raw shr (8 * it)) and 0xffu).toString() }
+        listOf(ip).filter { !it.startsWith("127.") && !it.startsWith("169.254.") && it != "0.0.0.0" }
     } finally {
-        freeifaddrs(head.value)
+        close(fd)
     }
-    result.filter { !it.startsWith("127.") && !it.startsWith("169.254.") }.distinct()
 }
