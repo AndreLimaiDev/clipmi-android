@@ -510,7 +510,8 @@ class DesktopMediaEngine : MediaEngine {
 
     // --- Rahasia (API key) --------------------------------------------------------------------------------------------
     /** API key disimpan di preferensi pengguna sistem (bukan di folder data, jadi tidak ikut cadangan). */
-    private val secrets: Preferences by lazy { Preferences.userRoot().node("id/clipmi/desktop/secrets") }
+    // CLIPMI_SECRETS_NODE: simpul lain untuk uji (ClipMI terpasang di PC yang sama tidak ikut berubah).
+    private val secrets: Preferences by lazy { Preferences.userRoot().node(System.getenv("CLIPMI_SECRETS_NODE") ?: "id/clipmi/desktop/secrets") }
 
     override fun secretGet(name: String): String? = secrets.get(name, null)
     override fun secretPut(name: String, value: String) {
@@ -532,6 +533,11 @@ class DesktopMediaEngine : MediaEngine {
     override fun assDestroy(handle: Long) {
         if (handle != 0L) DesktopNative.assDestroy(handle)
     }
+
+    // --- Sinkron: desktop selalu pengikut (tanpa server, tanpa kamera) ---------------------------------------------
+    override fun startSyncServer(port: Int, handler: SyncServerHandler): Boolean = false
+    override fun stopSyncServer() = Unit
+    override fun scanQr(listener: ResultListener) = listener.finished("")
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 

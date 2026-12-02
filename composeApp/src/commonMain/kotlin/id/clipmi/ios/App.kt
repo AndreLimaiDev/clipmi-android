@@ -185,9 +185,11 @@ fun App(repo: Repository, engine: MediaEngine) = ClipMiTheme {
         Downloads(repo, engine, scope).also { it.onFinished = { id -> if (!transcriber.startAutomatically(id)) analysis.startAutomatically(id) } }
     }
     val scheduler = remember { IosScheduler(repo, engine) { settings.youtubeKey() } }
-    val deviceSync = remember { DeviceSync(repo, engine, scheduler) }
+    // Lingkup aplikasi (bukan layar): sinkron tidak ikut batal saat berpindah halaman.
+    val syncScope = rememberCoroutineScope()
+    val deviceSync = remember { DeviceSync(repo, engine, scheduler, syncScope) }
     // Pengikut sinkron: sinkron saat dibuka lalu berkala selama aplikasi terbuka.
-    LaunchedEffect(Unit) { deviceSync.runAutomatically() }
+    LaunchedEffect(Unit) { deviceSync.start() }
     val performance = remember { IosPerformance(repo, renders.renderer, scheduler, settings, ai, scope) }
     val bumpers = remember { IosBumpers(repo, renders.renderer) }
     val localVideos = remember { LocalVideos(repo, renders.renderer) }
@@ -271,7 +273,12 @@ fun App(repo: Repository, engine: MediaEngine) = ClipMiTheme {
                     Route.Corrections -> Box(Modifier.fillMaxSize()) { CorrectionsScreen(repo, onBack = pop) }
                     Route.AiUsage -> Box(Modifier.fillMaxSize()) { AiUsageScreen(repo, onBack = pop) }
                     Route.Data -> Box(Modifier.fillMaxSize()) { DataScreen(repo, downloads, localVideos, onBack = pop) }
-                    Route.DeviceSync -> Box(Modifier.fillMaxSize().statusBarsPadding()) { id.clipmi.android.ui.sync.DeviceSyncScreen(deviceSync, onBack = pop) }
+                    Route.DeviceSync -> Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                        id.clipmi.android.ui.sync.DeviceSyncScreen(
+                            deviceSync, onBack = pop,
+                            scanner = if (deviceSync.canHost) ({ onResult, onClose -> EngineQrScanner(engine, onResult, onClose) }) else null,
+                        )
+                    }
                     Route.Results -> Box(Modifier.fillMaxSize()) {
                         ResultsScreen(
                             repo, engine, renders, onBack = pop,
@@ -433,6 +440,7 @@ private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: Medi
                     "Sinkron perangkat",
                     when (deviceSync.settings.role) {
                         id.clipmi.android.data.sync.SyncRole.Follower -> "Ikut ${deviceSync.settings.hubName ?: "perangkat utama"}"
+                        id.clipmi.android.data.sync.SyncRole.Hub -> "Perangkat utama · ${deviceSync.settings.peers().size} terpasang"
                         else -> "Mandiri"
                     },
                     onClick = { open(Route.DeviceSync) },

@@ -95,7 +95,7 @@ class SyncProtocolTest {
         val laptop = device()
         phone.settings.becomeHub()
         val hub = SyncHub(phone.store, phone.fileStore, phone.settings) { "HP Andre" }
-        val network: suspend (String, String) -> String = { address, body ->
+        val network: suspend (String, String, Int) -> String = { address, body, _ ->
             assertEquals("192.168.43.1:47800", address)
             hub.handle(body)
         }
@@ -152,7 +152,7 @@ class SyncProtocolTest {
         phone.settings.becomeHub()
         val hub = SyncHub(phone.store, phone.fileStore, phone.settings) { "HP" }
         val laptop = device()
-        val follower = SyncFollower(laptop.store, laptop.fileStore, laptop.settings) { _, body -> hub.handle(body) }
+        val follower = SyncFollower(laptop.store, laptop.fileStore, laptop.settings) { _, body, _ -> hub.handle(body) }
         follower.pair("h:1", hub.startPairing(), "Laptop")
         // HP membuat grup baru (mis. jadi perangkat utama lagi): kunci lama tidak berlaku.
         phone.settings.becomeHub()
@@ -165,7 +165,7 @@ class SyncProtocolTest {
         phone.settings.becomeHub()
         val hub = SyncHub(phone.store, phone.fileStore, phone.settings) { "HP Andre" }
         val laptop = device()
-        val follower = SyncFollower(laptop.store, laptop.fileStore, laptop.settings) { _, body -> hub.handle(body) }
+        val follower = SyncFollower(laptop.store, laptop.fileStore, laptop.settings) { _, body, _ -> hub.handle(body) }
 
         // Penemuan: perangkat utama menjawab dengan nama dan grupnya.
         val found = follower.probe("192.168.1.5:47800")!!
@@ -187,7 +187,7 @@ class SyncProtocolTest {
 
         // QR sekali pakai: perangkat lain yang menyalin isi QR tidak bisa memakainya lagi.
         val other = device()
-        val thief = SyncFollower(other.store, other.fileStore, other.settings) { _, body -> hub.handle(body) }
+        val thief = SyncFollower(other.store, other.fileStore, other.settings) { _, body, _ -> hub.handle(body) }
         thief.startQr()
         assertEquals(false, thief.pairWithQr(found.address, "Penyusup"))
         assertEquals(listOf("Laptop"), phone.settings.peers().map { it.name })

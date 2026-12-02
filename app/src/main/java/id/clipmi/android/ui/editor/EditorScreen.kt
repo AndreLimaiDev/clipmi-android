@@ -59,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import id.clipmi.android.ui.sync.RemoteEditNotice
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
@@ -129,6 +130,7 @@ fun EditorScreen(container: AppContainer, clipId: Long, onClose: () -> Unit, onR
                 }
             }
         }
+        RemoteEditNotice(clipId, onClose, Modifier.align(Alignment.TopCenter))
     }
 }
 

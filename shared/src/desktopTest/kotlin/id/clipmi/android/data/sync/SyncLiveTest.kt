@@ -45,7 +45,7 @@ class SyncLiveTest {
         val follower = SyncFollower(SyncStore(db), object : SyncFiles {
             override fun read(path: String) = files[path]
             override fun write(path: String, bytes: ByteArray) { files[path] = bytes }
-        }, settings) { host, body ->
+        }, settings) { host, body, _ ->
             val request = HttpRequest.newBuilder(URI("http://$host/clipmi-sync")).timeout(Duration.ofMinutes(3))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build()
             http.send(request, HttpResponse.BodyHandlers.ofString()).body()

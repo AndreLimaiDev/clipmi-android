@@ -15,8 +15,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
-/** Hasil penerapan [ChangeSet]: [applied] baris/transkrip/hapusan yang mengubah data di sini. */
-class ApplyResult(val applied: Int, val skipped: Int, val problems: List<String>)
+/**
+ * Hasil penerapan [ChangeSet]: [applied] baris/transkrip/hapusan yang mengubah data di sini; [changedClips] = id lokal
+ * klip yang diubah atau dihapus (editor yang sedang membuka klip itu memberi tahu pengguna).
+ */
+class ApplyResult(val applied: Int, val skipped: Int, val problems: List<String>, val changedClips: Set<Long> = emptySet())
 
 /**
  * Membaca dan menerapkan perubahan sinkron (lihat [SyncSchema]). Aturan gabung: per baris, perubahan terbaru
@@ -103,6 +106,7 @@ class SyncStore(private val db: AppDatabase) {
         var applied = 0
         var skipped = 0
         val problems = mutableListOf<String>()
+        val changedClips = mutableSetOf<Long>()
         exec("UPDATE sync_state SET applying = 1 WHERE id = 1")
         try {
             for (d in set.deletions) {
@@ -114,6 +118,7 @@ class SyncStore(private val db: AppDatabase) {
                 }
                 if (local != null) {
                     exec("DELETE FROM ${d.table} WHERE id = ?", listOf(local.first))
+                    if (d.table == "clips") changedClips += local.first
                     applied++
                 }
                 val known = scalarLong("SELECT deleted_at FROM sync_deleted WHERE tbl = ? AND uid = ?", listOf(d.table, d.uid))
@@ -127,7 +132,10 @@ class SyncStore(private val db: AppDatabase) {
                 val columns = columns(table.name).toSet()
                 for (row in byTable[table.name].orEmpty()) {
                     when (val outcome = runCatching { applyRow(table, columns, row) }.getOrElse { Outcome.Failed(it.message ?: it.toString()) }) {
-                        Outcome.Applied -> applied++
+                        Outcome.Applied -> {
+                            applied++
+                            if (table.name == "clips") localId("clips", row.uid)?.let { changedClips += it }
+                        }
                         Outcome.Skipped -> skipped++
                         is Outcome.Failed -> {
                             skipped++
@@ -167,7 +175,17 @@ class SyncStore(private val db: AppDatabase) {
         } finally {
             exec("UPDATE sync_state SET applying = 0 WHERE id = 1")
         }
-        ApplyResult(applied, skipped, problems)
+        ApplyResult(applied, skipped, problems, changedClips)
+    }
+
+    /**
+     * Tanda perubahan yang belum terkirim (jumlah dan waktu terakhir), dipakai pengikut untuk mengirim sesudah
+     * pengguna berhenti mengedit sebentar; null bila tidak ada.
+     */
+    suspend fun pendingStamp(): String? = write {
+        val rows = query("SELECT COUNT(*), COALESCE(MAX(changed_at), 0) FROM sync_rows WHERE dirty = 1", emptyList()) { it.getLong(0) to it.getLong(1) }.first()
+        val gone = query("SELECT COUNT(*), COALESCE(MAX(deleted_at), 0) FROM sync_deleted WHERE dirty = 1", emptyList()) { it.getLong(0) to it.getLong(1) }.first()
+        if (rows.first + gone.first == 0L) null else "${rows.first}:${rows.second}:${gone.first}:${gone.second}"
     }
 
     /** Setelah [set] diterima perangkat utama: tanda "belum terkirim" dibersihkan bila baris itu tidak berubah lagi sejak itu. */

@@ -68,6 +68,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import id.clipmi.android.ui.sync.RemoteEditNotice
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -180,6 +181,7 @@ fun ClipEditorScreen(repo: Repository, renders: Renders, clipId: Long, onBack: (
         } else {
             Editor(state, renders, onBack, onEditStyle)
         }
+        RemoteEditNotice(clipId, onBack, Modifier.align(Alignment.TopCenter))
     }
 }
 

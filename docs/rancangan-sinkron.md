@@ -5,35 +5,41 @@ pengguna.
 
 ## Status pengerjaan
 
-Sudah ada (versi pertama):
+Sudah ada:
 - **Fondasi data** (`shared/.../data/sync`): `SyncSchema` (tabel `sync_rows`, `sync_deleted`, `sync_state`, `sync_meta`
   dan trigger SQLite, dipasang tiap database dibuka di Android, iPhone, desktop; tanpa menaikkan versi Room),
   `SyncStore` (ekspor perubahan, gabung per baris, kunci alami gaya/kamus, transkrip utuh, hapusan, berkas project
   per uid). Trigger tidak memakai `OR IGNORE`/`OR REPLACE`: di dalam trigger klausa itu diganti aturan pernyataan luar
   (Room memakai `OR ABORT`).
-- **Protokol** (`SyncProtocol`, `SyncCrypto`): pemasangan dengan kode 8 huruf (PBKDF2), pesan ChaCha20 + HMAC-SHA256
-  dengan kunci grup, kirim/ambil perubahan, tukar berkas aset (berkas beda isi di path sama disimpan ke
-  `sync/<sha>/<nama>`). Kripto Kotlin murni, dicek terhadap javax.crypto di tes.
-- **Perangkat utama: HP Android** (`app/.../DeviceSync.kt`, server HTTP port 47800 selama ClipMI hidup).
-- **Pengikut: desktop dan iPhone** (`composeApp/.../DeviceSync.kt`), sinkron saat dibuka dan tiap 3 menit.
-- **Layar Pengaturan › Sinkron perangkat** di modul `ui` (sama di ketiga platform).
-- **Pemasangan lewat QR (seperti WhatsApp Web, 2 Desember 2026)**: laptop/iPhone menampilkan QR (`QrPairing`,
-  token 16 byte sekali pakai, dirender qrose), HP utama memindai (CameraX + ZXing, tanpa Google Play Services).
-  Pengikut mencari HP sendiri dengan mencoba port 47800 di semua alamat /24 jaringannya (±6 detik, tanpa mDNS/UDP,
-  jadi jalan di hotspot dan di iPhone tanpa izin multicast), lalu mencoba tersambung tiap 2 detik sampai QR-nya
-  dipindai. Alamat + kode tetap ada sebagai cadangan. Pengikut yang alamat HP-nya berganti mencari ulang otomatis
-  (HP dengan grup yang sama).
+- **Protokol** (`SyncProtocol`, `SyncCrypto`): pemasangan lewat QR atau kode 8 huruf, pesan ChaCha20 + HMAC-SHA256
+  dengan kunci grup, kirim/ambil perubahan, tukar berkas aset (beda isi di path sama disimpan ke `sync/<sha>/<nama>`).
+- **Peran** (3 Desember 2026): perangkat utama hanya **HP/iPad** (Android, iPhone, iPad: perlu kamera untuk memindai QR
+  dan selalu dibawa pemiliknya); desktop selalu pengikut. Android dan iPhone/iPad juga bisa menjadi pengikut.
+  Setiap orang punya grup sendiri; di satu Wi-Fi kantor, laptop hanya diterima HP yang memindai QR-nya.
+- **Inti bersama** `DeviceSyncService`: platform hanya menyediakan jaringan (`post`, `localIpv4`) dan server.
+  - Android: server `ServerSocket` (16 utas), klien HTTP lewat soket biasa (tanpa larangan cleartext).
+  - iPhone/iPad: server Network.framework dan pemindai QR AVFoundation (`iosApp/Sources/DeviceSync.swift`); melayani
+    selama ClipMI terbuka (iOS menghentikan aplikasi di latar).
+  - Desktop: pengikut (HttpClient JDK).
+- **Sinkron langsung**: pengikut menahan permintaan `wait` (long-poll, ±25 detik) sehingga perubahan dari perangkat
+  utama tiba ±1 detik; perubahan di pengikut dikirim 2 detik setelah berhenti mengedit (tes: HP→laptop 0,8 dtk,
+  laptop→HP 3,1 dtk). Saat diam: satu koneksi per pengikut, satu permintaan kecil tiap ±25 detik. Perangkat utama
+  tidak terjangkau: "halo" gagal dalam 8 detik, dicoba lagi dengan jeda 10–60 detik, alamat dicari ulang (grup sama).
+  Perangkat utama versi lama (tanpa `wait`): pengikut sinkron tiap menit.
+- **Sinkron di lingkup aplikasi**, bukan layar (pindah halaman tidak membatalkan sinkron); pembatalan tidak dicatat
+  sebagai galat. Status per langkah ("Mengirim 120 perubahan…", "Mengunduh berkas 2/5…").
+- **Layar** (modul `ui`): perangkat utama menampilkan perangkat terpasang dengan titik hijau "Terhubung" atau abu-abu
+  "Tidak terhubung · sinkron 5 menit lalu"; layar dijaga menyala di halaman itu. Pengikut menampilkan QR, daftar
+  perangkat utama yang ditemukan, dan status tersambung.
+- **Editor**: klip yang sedang dibuka lalu diubah dari perangkat lain memunculkan "Klip ini baru diubah di perangkat
+  lain" (tutup lalu buka lagi, atau lanjut: yang disimpan terakhir menang).
 - Project baru dari perangkat lain tampil "Video dihapus": unduh ulang/pilih file memakai alur yang sudah ada.
+- Uji desktop dengan data terpisah: `APPDATA` dan `CLIPMI_SECRETS_NODE` (simpul registri lain) saat `:composeApp:run`.
 
 Belum:
-- HP Android sebagai pengikut; iPhone/desktop sebagai perangkat utama.
 - Pilihan "Ganti dengan data perangkat utama" saat bergabung (sekarang selalu digabung).
 - Kirim project per berkas `.clipmi` (fondasinya sudah: `SyncStore.changes(projects = …)`).
 - "Ambil video sumber dari perangkat utama" dan cek durasi video yang dipilih ulang.
-- Peringatan jam berselisih ditampilkan setelah sinkron (bukan sebelum).
-
-Satu orang sering memakai beberapa perangkat (mis. HP Android + laptop Windows). Fitur ini menyamakan project milik
-**orang yang sama** di perangkat-perangkatnya. Bukan berbagi antaranggota tim (itu tetap lewat Paket Standar Tim).
 
 ## Prinsip
 

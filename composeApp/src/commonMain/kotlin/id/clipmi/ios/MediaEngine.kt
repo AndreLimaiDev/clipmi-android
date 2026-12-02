@@ -223,6 +223,26 @@ interface MediaEngine {
     fun assRender(handle: Long, timeMs: Long, pixels: Long, width: Int, height: Int, clear: Boolean): Int
 
     fun assDestroy(handle: Long)
+
+    /**
+     * Server sinkron perangkat utama (iPhone/iPad): HTTP di [port], tiap POST /clipmi-sync diteruskan ke [handler].
+     * false bila perangkat ini tidak bisa menjadi perangkat utama (desktop).
+     */
+    fun startSyncServer(port: Int, handler: SyncServerHandler): Boolean
+
+    fun stopSyncServer()
+
+    /** Pemindai QR kamera layar penuh; [listener] menerima isi QR, atau "" bila ditutup. */
+    fun scanQr(listener: ResultListener)
+}
+
+/** Satu permintaan sinkron dari pengikut; jawab sekali lewat [reply]. */
+interface SyncServerHandler {
+    fun handle(body: String, reply: SyncReply)
+}
+
+interface SyncReply {
+    fun send(body: String)
 }
 
 interface DownloadListener {

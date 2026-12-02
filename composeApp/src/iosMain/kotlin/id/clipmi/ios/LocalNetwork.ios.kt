@@ -16,6 +16,7 @@ import platform.posix.getsockname
 import platform.posix.sockaddr_in
 import platform.posix.socket
 import platform.posix.socklen_tVar
+import platform.UIKit.UIDevice
 
 /**
  * Alamat IPv4 yang dipakai iPhone di jaringan lokal: soket UDP "disambungkan" ke alamat luar (tanpa mengirim paket),
@@ -43,3 +44,8 @@ actual fun localIpv4Addresses(): List<String> = memScoped {
         close(fd)
     }
 }
+
+/** Nama perangkat dari iOS (sejak iOS 16 umumnya "iPhone"/"iPad" tanpa izin khusus). */
+actual fun syncDeviceName(): String = UIDevice.currentDevice.name.ifBlank { UIDevice.currentDevice.model }
+
+actual val canHostSync: Boolean = true

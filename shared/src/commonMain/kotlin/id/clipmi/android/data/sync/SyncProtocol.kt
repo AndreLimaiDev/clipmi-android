@@ -15,6 +15,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.abs
@@ -218,8 +220,14 @@ class SyncHub(
     /** QR yang sudah dipindai: id perangkat -> (token, berlaku sampai). */
     private val scanned = mutableMapOf<String, Pair<ByteArray, Long>>()
 
-    /** Berubah setiap ada data diterima dari pengikut (layar boleh memuat ulang). */
-    var onChanged: (() -> Unit)? = null
+    /** Kontak terakhir tiap pengikut di memori (pengikut yang tersambung menghubungi paling lambat tiap [WAIT_MS]). */
+    private val contacts = mutableMapOf<String, Long>()
+
+    /** Dipanggil setiap ada data diterima dari pengikut. */
+    var onChanged: ((ApplyResult) -> Unit)? = null
+
+    /** Pengikut [device] sedang tersambung (menunggu perubahan atau baru saja sinkron). */
+    fun isConnected(device: String): Boolean = (contacts[device] ?: 0) > nowMillis() - WAIT_MS - 20_000
 
     /** Kode pemasangan baru, berlaku 10 menit. */
     fun startPairing(): String {
@@ -262,13 +270,30 @@ class SyncHub(
         } catch (e: SyncException) {
             return error(e.message ?: "Pesan tidak valid.")
         }
-        settings.savePeers(peers.map { if (it.device == sender) SyncPeer(it.device, it.name, nowMillis()) else it })
+        val op = body.text("op")
+        contacts[sender] = nowMillis()
+        // "Terakhir sinkron" disimpan saat benar-benar bertukar data, bukan tiap menunggu (hemat tulis).
+        if (op != "wait" || (peers.first { it.device == sender }.lastSeen ?: 0) < nowMillis() - 5 * 60_000L) {
+            settings.savePeers(peers.map { if (it.device == sender) SyncPeer(it.device, it.name, nowMillis()) else it })
+        }
         val reply = try {
-            when (body.text("op")) {
+            when (op) {
                 "hello" -> buildJsonObject { put("name", deviceName()); put("seq", store.seq()); put("time", nowMillis()) }
+                // Long-poll: dijawab begitu ada perubahan setelah [after], atau setelah WAIT_MS tanpa perubahan.
+                "wait" -> {
+                    val after = body["after"]?.jsonPrimitive?.longOrNull ?: -1
+                    val until = nowMillis() + WAIT_MS
+                    var seq = store.seq()
+                    while (seq <= after && nowMillis() < until) {
+                        delay(1_000)
+                        seq = store.seq()
+                        contacts[sender] = nowMillis()
+                    }
+                    buildJsonObject { put("seq", seq) }
+                }
                 "push" -> {
                     val result = store.apply(ChangeSet.fromJson(body.getValue("changes").jsonObject))
-                    if (result.applied > 0) onChanged?.invoke()
+                    if (result.applied > 0) onChanged?.invoke(result)
                     buildJsonObject { put("applied", result.applied); put("problems", JsonArray(result.problems.map(::JsonPrimitive))) }
                 }
                 "need" -> need(body.getValue("files").jsonObject)
@@ -344,15 +369,28 @@ class SyncHub(
         val group = settings.group ?: return error("Perangkat ini bukan perangkat utama sinkron.")
         val secret = settings.secret ?: return error("Perangkat ini bukan perangkat utama sinkron.")
         settings.savePeers(settings.peers().filterNot { it.device == device } + SyncPeer(device, name, nowMillis()))
+        contacts[device] = nowMillis()
         pairing = null
         return Envelope.seal(key, "pair", "hub", buildJsonObject { put("group", group); put("secret", encode64(secret)); put("name", deviceName()) })
     }
 
     private fun error(message: String, code: String = "error") = buildJsonObject { put("error", message); put("code", code) }.toString()
+
+    companion object {
+        /** Lama perangkat utama menahan permintaan "tunggu perubahan". */
+        const val WAIT_MS = 25_000L
+    }
 }
 
 /** Hasil satu putaran sinkron pengikut. */
-class SyncReport(val sent: Int, val received: Int, val files: Int, val clockSkewMs: Long, val problems: List<String>)
+class SyncReport(
+    val sent: Int,
+    val received: Int,
+    val files: Int,
+    val clockSkewMs: Long,
+    val problems: List<String>,
+    val changedClips: Set<Long> = emptySet(),
+)
 
 /**
  * Sisi pengikut: memasangkan diri ke perangkat utama dan menjalankan satu putaran sinkron (kirim yang belum terkirim,
@@ -363,7 +401,8 @@ class SyncFollower(
     private val store: SyncStore,
     private val files: SyncFiles,
     private val settings: SyncSettings,
-    private val post: suspend (address: String, body: String) -> String,
+    /** Kirim [body] ke `http://address/clipmi-sync`, batas waktu [timeoutSeconds], dan kembalikan isi balasan. */
+    private val post: suspend (address: String, body: String, timeoutSeconds: Int) -> String,
 ) {
     private var qrToken: ByteArray? = null
 
@@ -394,7 +433,7 @@ class SyncFollower(
 
     /** Perangkat utama ClipMI di [address], atau null bila tidak ada yang menjawab sebagai perangkat utama. */
     suspend fun probe(address: String): FoundHub? = runCatching {
-        val reply = Json.parseToJsonElement(post(address, DISCOVER)).jsonObject
+        val reply = Json.parseToJsonElement(post(address, DISCOVER, PROBE_SECONDS)).jsonObject
         if (reply.text("clipmi") != "hub") null else FoundHub(address, reply.text("name") ?: address, reply.text("group"))
     }.getOrNull()
 
@@ -408,7 +447,7 @@ class SyncFollower(
                 put("proof", encode64(SyncCrypto.hmacSha256(key, "pair|$device|".encodeToByteArray() + nonce)))
             })
         }
-        val reply = Json.parseToJsonElement(post(address, request.toString())).jsonObject
+        val reply = Json.parseToJsonElement(post(address, request.toString(), HELLO_SECONDS * 2)).jsonObject
         if (reply.text("code") == "waiting") return false
         reply.text("error")?.let { throw SyncException(it) }
         val body = Envelope.open(key, "pair", reply)
@@ -418,21 +457,36 @@ class SyncFollower(
         return true
     }
 
-    /** Satu putaran sinkron. */
-    suspend fun sync(): SyncReport {
+    /** Satu putaran sinkron; [progress] menerima langkah yang sedang berjalan. */
+    suspend fun sync(progress: (String) -> Unit = {}): SyncReport {
         val address = settings.hubAddress ?: throw SyncException("Alamat perangkat utama belum diisi.")
         try {
-            val report = run(address)
+            val report = run(address, progress)
             settings.recordSync(nowMillis(), null)
             return report
+        } catch (e: CancellationException) {
+            // Dibatalkan (aplikasi ditutup/peran berubah): bukan galat sinkron.
+            throw e
         } catch (e: Exception) {
             settings.recordSync(null, e.message ?: e.toString())
             throw e
         }
     }
 
-    private suspend fun run(address: String): SyncReport {
-        val hello = call(address, buildJsonObject { put("op", "hello") })
+    /**
+     * Menunggu perubahan di perangkat utama setelah kursor (long-poll, paling lama ±25 detik). Mengembalikan true bila
+     * ada perubahan yang perlu diambil.
+     */
+    suspend fun waitForChange(): Boolean {
+        val address = settings.hubAddress ?: throw SyncException("Alamat perangkat utama belum diisi.")
+        val cursor = store.meta(CURSOR)?.toLongOrNull() ?: -1
+        val reply = call(address, buildJsonObject { put("op", "wait"); put("after", cursor) }, (SyncHub.WAIT_MS / 1000).toInt() + 15)
+        return (reply["seq"]?.jsonPrimitive?.longOrNull ?: cursor) > cursor
+    }
+
+    private suspend fun run(address: String, progress: (String) -> Unit): SyncReport {
+        progress("Menghubungi perangkat utama…")
+        val hello = call(address, buildJsonObject { put("op", "hello") }, HELLO_SECONDS)
         val skew = (hello["time"]?.jsonPrimitive?.longOrNull ?: nowMillis()) - nowMillis()
         val hubSeq = hello["seq"]?.jsonPrimitive?.longOrNull ?: 0
         var cursor = store.meta(CURSOR)?.toLongOrNull() ?: -1
@@ -444,28 +498,35 @@ class SyncFollower(
         // 1. Kirim perubahan di sini yang belum terkirim (berkasnya dulu).
         val outgoing = store.changes(dirtyOnly = true)
         if (!outgoing.isEmpty) {
+            progress("Mengirim ${outgoing.size} perubahan…")
             val hashes = outgoing.files().mapNotNull { path -> files.read(path)?.let { path to sha(it) } }.toMap()
             var renames = emptyMap<String, String>()
             if (hashes.isNotEmpty()) {
-                val plan = call(address, buildJsonObject { put("op", "need"); put("files", JsonObject(hashes.mapValues { JsonPrimitive(it.value) })) })
+                val plan = call(address, buildJsonObject { put("op", "need"); put("files", JsonObject(hashes.mapValues { JsonPrimitive(it.value) })) }, DATA_SECONDS)
                 renames = plan["rename"]?.jsonObject.orEmpty().mapValues { it.value.jsonPrimitive.content }
                 val byTarget = hashes.keys.associateBy { renames[it] ?: it }
-                for (target in plan["send"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }) {
+                val toSend = plan["send"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
+                for ((i, target) in toSend.withIndex()) {
                     val data = byTarget[target]?.let(files::read) ?: continue
-                    call(address, buildJsonObject { put("op", "put"); put("path", target); put("data", encode64(data)) })
+                    progress("Mengirim berkas ${i + 1} dari ${toSend.size}…")
+                    call(address, buildJsonObject { put("op", "put"); put("path", target); put("data", encode64(data)) }, DATA_SECONDS)
                     fileCount++
                 }
             }
-            val reply = call(address, buildJsonObject { put("op", "push"); put("changes", outgoing.withFiles(renames).toJson()) })
+            progress("Mengirim ${outgoing.size} perubahan…")
+            val reply = call(address, buildJsonObject { put("op", "push"); put("changes", outgoing.withFiles(renames).toJson()) }, DATA_SECONDS)
             problems += reply["problems"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
             store.markSent(outgoing)
         }
 
         // 2. Ambil perubahan perangkat utama sejak kursor.
-        val pulled = call(address, buildJsonObject { put("op", "pull"); put("after", cursor) })
+        progress("Mengambil perubahan…")
+        val pulled = call(address, buildJsonObject { put("op", "pull"); put("after", cursor) }, DATA_SECONDS)
         val incoming = ChangeSet.fromJson(pulled.getValue("changes").jsonObject)
         val renames = mutableMapOf<String, String>()
-        for ((rawPath, value) in pulled["hashes"]?.jsonObject.orEmpty()) {
+        val hashList = pulled["hashes"]?.jsonObject.orEmpty().entries.toList()
+        for ((index, entry) in hashList.withIndex()) {
+            val (rawPath, value) = entry
             val path = safePath(rawPath)
             val sha = value.jsonPrimitive.content
             val local = files.read(path)
@@ -473,20 +534,22 @@ class SyncFollower(
             val target = if (local == null) path else altPath(path, sha)
             if (target != path) renames[path] = target
             if (files.read(target)?.let(::sha) == sha) continue
-            val data = call(address, buildJsonObject { put("op", "get"); put("path", path) })["data"]?.jsonPrimitive?.contentOrNull ?: continue
+            progress("Mengunduh berkas ${index + 1} dari ${hashList.size}…")
+            val data = call(address, buildJsonObject { put("op", "get"); put("path", path) }, DATA_SECONDS)["data"]?.jsonPrimitive?.contentOrNull ?: continue
             files.write(target, decode64(data))
             fileCount++
         }
+        if (!incoming.isEmpty) progress("Menyimpan ${incoming.size} perubahan…")
         val result = store.apply(incoming.withFiles(renames))
         problems += result.problems
         store.setMeta(CURSOR, incoming.seq.toString())
-        return SyncReport(outgoing.size, result.applied, fileCount, skew, problems)
+        return SyncReport(outgoing.size, result.applied, fileCount, skew, problems, result.changedClips)
     }
 
-    private suspend fun call(address: String, body: JsonObject): JsonObject {
+    private suspend fun call(address: String, body: JsonObject, timeoutSeconds: Int): JsonObject {
         val secret = settings.secret ?: throw SyncException("Perangkat ini belum dipasangkan.")
         val group = settings.group ?: throw SyncException("Perangkat ini belum dipasangkan.")
-        val raw = Json.parseToJsonElement(post(address, Envelope.seal(secret, group, settings.device, body))).jsonObject
+        val raw = Json.parseToJsonElement(post(address, Envelope.seal(secret, group, settings.device, body), timeoutSeconds)).jsonObject
         raw.text("error")?.let { throw SyncException(it) }
         return Envelope.open(secret, group, raw)
     }
@@ -494,6 +557,13 @@ class SyncFollower(
     companion object {
         const val CURSOR = "follower_cursor"
         private const val DISCOVER = "{\"discover\":1}"
+        const val PROBE_SECONDS = 3
+
+        /** "Halo" cepat: perangkat utama yang tidak menjawab (layar mati, ClipMI tertutup) diketahui dalam beberapa detik. */
+        const val HELLO_SECONDS = 8
+
+        /** Kirim/ambil data dan berkas. */
+        const val DATA_SECONDS = 180
     }
 }
 

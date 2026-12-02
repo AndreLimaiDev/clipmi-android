@@ -24,7 +24,6 @@ import id.clipmi.android.domain.Transcripts
 import id.clipmi.android.domain.Workspace
 import id.clipmi.android.domain.YtDlp
 import id.clipmi.android.security.SecretStore
-import kotlinx.coroutines.launch
 
 /** Dependency injection manual (tanpa framework DI) agar build dan waktu buka aplikasi tetap ringan. */
 class AppContainer(app: Application) {
@@ -50,9 +49,7 @@ class AppContainer(app: Application) {
 
     /** Sinkron perangkat: data dari perangkat lain bisa membawa jadwal baru, jadi alarm pengingat dipasang ulang. */
     val deviceSync: DeviceSync by lazy {
-        DeviceSync(app, database, workspace) {
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { id.clipmi.android.reminders.ReminderAlarm.arm(app) }
-        }
+        DeviceSync(app, database, workspace) { id.clipmi.android.reminders.ReminderAlarm.arm(app) }
     }
 }
 
