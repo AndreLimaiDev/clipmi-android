@@ -40,6 +40,18 @@ koordinator tim.
 
 **Pembaruan**: SideStore menampilkan versi baru di tab Updates; ketuk **Update**.
 
+**Pengaturan iPhone** (sebelum memasang SideStore): kode sandi aktif, iOS 16 ke atas, Pengaturan › Umum › Tanggal &
+Waktu › Atur Secara Otomatis, dan ketuk **Percayai** saat disambungkan ke komputer. Setelah SideStore terpasang:
+
+- Pengaturan › Umum › VPN & Manajemen Perangkat › email Apple ID › **Percayai**.
+- Pengaturan › Privasi & Keamanan › **Mode Pengembang** › nyalakan › Mulai Ulang, lalu ketuk **Nyalakan** (menu ini
+  baru muncul setelah SideStore terpasang).
+- Aplikasi VPN lokal yang diminta SideStore (**StosVPN** atau **LocalDevVPN** dari App Store), nyalakan sebelum
+  Install/Refresh.
+- **Refresh Aplikasi di Latar** (Background App Refresh) menyala, termasuk untuk SideStore.
+- Pengaturan › App Store › matikan **Hapus App yang Tidak Digunakan** (Offload Unused Apps).
+- Pengaturan › ClipMI: **Foto › Akses Penuh** dan **Notifikasi** diizinkan.
+
 ## Windows
 
 1. Unduh `ClipMI-<versi>.msi` dari rilis desktop.

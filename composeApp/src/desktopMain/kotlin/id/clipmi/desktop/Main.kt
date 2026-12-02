@@ -90,12 +90,14 @@ fun main(args: Array<String>) {
     // Windows: Skia lewat OpenGL, bukan DirectX. Dengan DirectX, gambar video pratinjau (gambar besar yang berganti
     // 24–30 kali per detik) sesekali tampil dengan lapisan warna hijau/biru. -Dskiko.renderApi tetap bisa menimpa.
     // Mac tanpa Metal (misalnya MacBook Pro 2011 dengan Intel HD 3000, macOS baru lewat OpenCore): render software
-    // (SOFTWARE_FAST). Skia di macOS hanya mendukung Metal dan software; OpenGL membuat jendela gagal dibuat (1.0.4).
+    // (SOFTWARE_COMPAT). Skiko di macOS hanya menerima METAL dan SOFTWARE_COMPAT: OpenGL membuat jendela gagal dibuat
+    // (1.0.4), SOFTWARE_FAST ditolak "MacOS does not support SOFTWARE_FAST" sehingga jendela tidak muncul (1.0.5–1.0.10).
+    // Variabel lingkungan SKIKO_RENDER_API menimpa properti ini (dibaca skiko lebih dulu).
     if (System.getProperty("skiko.renderApi") == null) {
         val os = System.getProperty("os.name").lowercase()
         when {
             os.contains("win") -> System.setProperty("skiko.renderApi", "OPENGL")
-            os.contains("mac") && !macHasMetal() -> System.setProperty("skiko.renderApi", "SOFTWARE_FAST")
+            os.contains("mac") && !macHasMetal() -> System.setProperty("skiko.renderApi", "SOFTWARE_COMPAT")
         }
     }
     // Alat uji: `--faces <gambar>` mencetak hasil deteksi wajah lalu keluar.
