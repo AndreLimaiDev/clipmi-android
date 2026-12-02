@@ -62,8 +62,9 @@ DaVinci Resolve (Fusion), Blender, Motion Canvas, Manim, Remotion (gratis hanya 
   - *Penuh layar*: menutupi seluruh kanvas; isi diletakkan di atas area subtitle supaya subtitle tetap terbaca.
   - Pil dan kata kinetik tidak menutup video (pil di atas kepala, kinetik di atas lapisan gelap transparan).
 - **Tema**: *terang* (latar krem berkisi, kartu putih, bayangan lembut) atau *gelap* (latar hitam kebiruan berpola
-  bintang delapan bergaris tipis, cahaya aksen, kartu abu tua bergaris tepi). Warna aksen = warna sorotan subtitle,
-  font = font subtitle; jadi B-roll selalu serasi dengan gaya tim. Tema ikut Paket Standar Tim.
+  bintang delapan bergaris tipis, cahaya aksen, kartu abu tua bergaris tepi). Tema = pengaturan sendiri di
+  Pengaturan › B-roll (ikut Paket Standar Tim), bisa diubah per klip. Warna aksen = warna sorotan subtitle, font = font
+  subtitle; jadi B-roll selalu serasi dengan gaya tim.
 - **Urutan lapisan**: video → bingkai → **B-roll** → logo → watermark → subtitle & hook. Suara ustadz tetap.
 - **Transisi**: latar memudar 0,2–0,3 dtk; isi masuk dengan pop/geser/sapuan (lihat prototipe). Adegan tidak pernah
   saling menimpa (adegan sebelumnya dipotong sampai adegan berikutnya mulai).
@@ -101,14 +102,15 @@ Naskah adegan dari AI (contoh):
 cocok persis dulu lalu awalan kata (≥ 4 huruf, untuk imbuhan -nya/-lah/-kan).
 
 **Batas** (bisa diatur di prompt): saran otomatis tidak di 3 detik pertama (waktu hook); video B-roll 2–5 dtk per momen;
-motion graphic mengikuti ucapan, paling lama ±12 dtk per adegan; total tutupan dibatasi persentase durasi klip (perlu
-diputuskan, lihat bawah).
+motion graphic mengikuti ucapan, paling lama ±12 dtk per adegan; total tutupan paling banyak 40% durasi klip (pil tidak
+dihitung).
 
 ## Data Al-Qur'an terverifikasi
 
 - **Teks Arab**: Tanzil (rasm Utsmani), lisensi CC BY 3.0: wajib atribusi, **teks tidak boleh diubah**.
-- **Terjemahan**: Kemenag RI (data dari Tanzil). Cek ulang syarat lisensi terjemahan sebelum dimasukkan (Tanzil umumnya
-  untuk pemakaian non-komersial; ClipMI alat internal tim, tidak dijual).
+- **Terjemahan**: Kemenag RI (data dari Tanzil), dengan atribusi (diputuskan 2 Desember 2026). Cek ulang syarat lisensi
+  terjemahan di Tahap 1 sebelum dimasukkan (Tanzil umumnya untuk pemakaian non-komersial; ClipMI alat internal tim,
+  tidak dijual).
 - **Font**: Amiri Quran (OFL), dibuat untuk teks Utsmani. Terbukti di prototipe: libass di build kita (HarfBuzz 15.1 +
   FriBidi 1.0.18) membentuk huruf Arab dan harakat dengan benar, kanan-ke-kiri benar. Unduh font hanya setelah
   disetujui pengguna.
@@ -189,12 +191,16 @@ Temuan libass (FFmpeg 8.1.3 di `native/out`):
 Belum diuji: kecepatan render dan pratinjau di HP (Mi 8 Lite); `\blur` besar dan banyak event hitung naik bisa
 memperlambat libass. Uji lewat Lab Fase 0 sebelum Tahap 1 selesai.
 
-## Perlu diputuskan
+## Keputusan (2 Desember 2026)
 
-1. Batas total tutupan B-roll per klip (rancangan awal ±30%; demo prototipe jauh lebih padat).
-2. Cakupan bawaan: area video (rancangan awal) atau penuh layar.
-3. Lisensi terjemahan Kemenag (lihat Data Al-Qur'an).
-4. Apakah tema ikut gaya subtitle (satu gaya = satu tema) atau pengaturan terpisah.
+1. **Batas tutupan: 40%** durasi klip (setelah potongan). Pil tidak dihitung karena tidak menutup video. Saran AI yang
+   melebihi batas dipotong dari adegan bernilai terendah; pengguna tetap boleh menambah manual melewati batas (editor
+   memberi peringatan).
+2. **Cakupan bawaan: area video**; penuh layar tetap bisa dipilih per klip atau di Pengaturan.
+3. **Terjemahan: Kemenag via Tanzil**, dengan atribusi; syarat lisensinya dicek ulang di Tahap 1 sebelum data
+   dimasukkan.
+4. **Tema: pengaturan sendiri** di Pengaturan › B-roll (ikut Paket Tim), bisa diubah per klip; warna aksen dan font
+   tetap ikut gaya subtitle klip.
 
 ## Tahapan
 
