@@ -115,6 +115,9 @@ class IosRenderer(private val repo: Repository, val engine: MediaEngine) {
         QuranText.parse(arabic, translation)
     }
 
+    /** B-roll menyala di Pengaturan. */
+    suspend fun brollEnabled(): Boolean = db.settings().get(BrollSettings.KEY_ENABLED) == "1"
+
     /** Masukan B-roll klip (rencana [broll] + Pengaturan); null bila B-roll mati atau klip tanpa adegan. */
     suspend fun brollInput(broll: String?): BrollInput? {
         val settings = db.settings()

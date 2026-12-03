@@ -387,7 +387,7 @@ private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: Medi
     val scope = rememberCoroutineScope()
     var enhanceAudio by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { enhanceAudio = repo.db.settings().get(IosRenderer.KEY_ENHANCE_AUDIO) == "1" }
-    // B-roll: kunci sama dengan Android (adegan diatur di editor HP Android, ikut lewat sinkron).
+    // B-roll: kunci sama dengan Android (adegan diatur per klip di tab B-roll editor).
     var broll by remember { mutableStateOf(false) }
     var brollTheme by remember { mutableStateOf(BrollSettings.DEFAULT_THEME) }
     var brollCoverage by remember { mutableStateOf(BrollSettings.DEFAULT_COVERAGE) }
@@ -432,7 +432,7 @@ private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: Medi
                     scope.launch { repo.db.settings().put(IosRenderer.KEY_ENHANCE_AUDIO, if (on) "1" else "0") }
                 })
                 GroupDivider()
-                SwitchRow("B-roll & motion graphic", "Kartu ayat di atas video (diatur di editor HP Android)", broll, onCheckedChange = { on ->
+                SwitchRow("B-roll & motion graphic", "Kartu ayat di atas video, diatur per klip di editor", broll, onCheckedChange = { on ->
                     broll = on
                     scope.launch { repo.db.settings().put(BrollSettings.KEY_ENABLED, if (on) "1" else "0") }
                 })

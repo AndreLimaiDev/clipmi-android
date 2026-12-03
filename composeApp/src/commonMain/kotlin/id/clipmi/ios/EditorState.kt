@@ -24,9 +24,12 @@ import id.clipmi.core.render.Range
 import id.clipmi.core.render.SegmentWords
 import id.clipmi.core.render.SpeakerTrackData
 import id.clipmi.core.render.SubtitleEdits
+import id.clipmi.core.broll.QuranText
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -57,6 +60,8 @@ data class EditorSnapshot(
     /** Intro/outro dari pustaka. */
     val introId: Long? = null,
     val outroId: Long? = null,
+    /** Rencana B-roll klip (JSON [id.clipmi.core.broll.BrollPlan]); null = tanpa adegan. */
+    val broll: String? = null,
 ) {
     val hasCover: Boolean get() = coverTime != null || coverPath != null
 }
@@ -130,6 +135,10 @@ class EditorState(
     private var silenceJob: Job? = null
 
     val engine: MediaEngine get() = renderer.engine
+
+    /** B-roll menyala di Pengaturan (tab B-roll tampil) dan data ayat untuk kartu (null = belum/gagal dimuat). */
+    var brollEnabled by mutableStateOf(false)
+    var quran by mutableStateOf<QuranText?>(null)
 
     /** Keadaan saat gerakan yang sedang berjalan dimulai (atau keadaan sekarang bila tidak ada gerakan). */
     val gestureBase: EditorSnapshot get() = gestureStart ?: snapshot
@@ -226,6 +235,7 @@ class EditorState(
         captionStyleId = s.captionStyleId, frameStyleId = s.frameStyleId, coverTime = s.coverTime, coverPath = s.coverPath,
         coverTitle = s.coverTitle, coverInVideo = s.coverInVideo, coverLayout = s.coverLayout, introId = s.introId, outroId = s.outroId,
         cropPosition = s.cropPosition, cropZoom = s.cropZoom, cropY = s.cropY, speakerTrack = storedTrack(s)?.let(::encodeSpeakerTrack),
+        broll = s.broll,
     )
 
     fun hookLayout(): HookLayout = spec().hookLayout()
@@ -321,9 +331,7 @@ class EditorState(
                     s.clip.subtitleLines?.let { json.encodeToString(SubtitleEdits.serializer(), it) },
                     s.clip.subtitleEdited, s.captionStyleId, s.frameStyleId, s.cropPosition, s.cropZoom, s.cropY,
                     s.hook, s.showHookOverlay, s.hookLayout?.toString(), keywords,
-                    s.coverTime, s.coverPath, s.coverTitle, s.coverInVideo, s.coverLayout, s.introId, s.outroId,
-                    // B-roll belum bisa diubah di editor ini (panelnya baru di Android): nilai tersimpan dipertahankan.
-                    fresh.broll,
+                    s.coverTime, s.coverPath, s.coverTitle, s.coverInVideo, s.coverLayout, s.introId, s.outroId, s.broll,
                 )
                 if (speakerBase != null) renderer.speakers.save(entity.id, storedTrack(s))
             }
@@ -343,8 +351,7 @@ class EditorState(
             val spec = spec()
             // Komposisi yang sama dengan render (ukuran sumber hanya untuk mode "fit").
             val render = core.composition(spec, if (spec.frame.mode == "fit" && spec.frame.framesVideo()) sourceSize else null)
-            // B-roll klip (diatur di HP Android, ikut lewat sinkron): dibaca dari database supaya selalu terbaru.
-            val broll = renderer.brollInput(repo.db.clips().find(entity.id)?.broll ?: entity.broll)
+            val broll = renderer.brollInput(snapshot.broll)
             tracks = core.previewTracks(spec, render, segments, broll = broll)
         }
     }
@@ -410,6 +417,7 @@ class EditorState(
                 speakerManual = decodeSpeakerTrack(clip.speakerTrack)?.manual.orEmpty(),
                 introId = clip.introId,
                 outroId = clip.outroId,
+                broll = clip.broll,
             )
             val bumpers = repo.db.bumpers().all().filter { fileSize(repo.absolute(it.path)) > 0 }
             return EditorState(
@@ -420,6 +428,8 @@ class EditorState(
                 snapshot,
             ).also {
                 it.bumpers = bumpers
+                it.brollEnabled = renderer.brollEnabled()
+                if (it.brollEnabled) it.quran = withContext(Dispatchers.Default) { renderer.quran }
                 it.refreshTracks()
             }
         }

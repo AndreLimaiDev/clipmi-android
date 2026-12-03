@@ -145,11 +145,11 @@ import kotlin.math.roundToInt
 // Warna editor (selalu gelap), sama dengan EditorScreen Android.
 private val EDITOR_BG = Color(0xFF050706)
 private val EDITOR_PANEL = Color(0xFF111614)
-private val EDITOR_CARD = Color(0xFF1A221F)
+internal val EDITOR_CARD = Color(0xFF1A221F)
 
 private data class EditorTab(val label: String, val icon: ImageVector)
 
-// 0 Potong, 1 Crop, 2 Gaya, 3 Hook, 4 Sampul (urutan Android).
+// 0 Potong, 1 Crop, 2 Gaya, 3 Hook, 4 Sampul, 5 B-roll (urutan Android; B-roll hanya bila menyala di Pengaturan).
 private val TABS = listOf(
     EditorTab("Potong", ClipMiIcons.Scissors),
     EditorTab("Crop", ClipMiIcons.Image),
@@ -196,6 +196,8 @@ private fun Editor(state: EditorState, renders: Renders, onClose: () -> Unit, on
     // Tab terakhir per klip (kembali dari halaman ubah gaya tetap di tab Gaya).
     var tab by remember { mutableStateOf(if (EditorMemory.clipId == state.entity.id) EditorMemory.tab else 0) }
     LaunchedEffect(tab) { EditorMemory.clipId = state.entity.id; EditorMemory.tab = tab }
+    val tabs = if (state.brollEnabled) TABS + EditorTab("B-roll", ClipMiIcons.Book) else TABS
+    if (tab !in tabs.indices) tab = 0
     val compact = EditorPreviewPrefs.compact
 
     val snapshot = state.snapshot
@@ -356,13 +358,14 @@ private fun Editor(state: EditorState, renders: Renders, onClose: () -> Unit, on
                     1 -> CropPanel(state, position, seek)
                     2 -> StylePanel(state, onEditStyle)
                     3 -> HookPanel(state, pending)
-                    else -> CoverPanel(state, position, pending)
+                    4 -> CoverPanel(state, position, pending)
+                    else -> BrollPanel(state, position, seek)
                 }
             }
             // Saat mengetik, deretan tab disembunyikan supaya kolom isian dan bilah alatnya tidak tertutup.
             val keyboardOpen = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
             if (!keyboardOpen) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                TABS.forEachIndexed { i, item ->
+                tabs.forEachIndexed { i, item ->
                     val active = tab == i
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Tab) { pending.commitAll(); tab = i }.padding(vertical = 4.dp),
@@ -447,7 +450,7 @@ private fun SeekBar(fraction: Float, modifier: Modifier, onSeek: (Float) -> Unit
 // ---------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun PanelTitle(title: String, hint: String? = null) {
+internal fun PanelTitle(title: String, hint: String? = null) {
     val c = ClipMi.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = c.text, modifier = Modifier.weight(1f))
