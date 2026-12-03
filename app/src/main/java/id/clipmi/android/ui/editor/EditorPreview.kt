@@ -250,6 +250,8 @@ private fun AssOverlay(state: EditorState, player: ExoPlayer, composition: Compo
 
         LaunchedEffect(tracks, width, hookTime) {
             val fonts = state.fontsDir()
+            // B-roll di bawah subtitle dan hook (urutan sama dengan render).
+            val broll = tracks.broll?.let { AssRenderer(width, height, fonts, null).apply { load(it) } }
             val subs = AssRenderer(width, height, fonts, null).apply { load(tracks.subs) }
             val hook = tracks.hook?.let { AssRenderer(width, height, fonts, null).apply { load(it) } }
             val buffers = arrayOf(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888), Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888))
@@ -264,7 +266,8 @@ private fun AssOverlay(state: EditorState, player: ExoPlayer, composition: Compo
                     val t = ClipCuts.map(cuts, clip.startTime, source.coerceIn(clip.startTime, clip.endTime))
                     val target = buffers[next]
                     withContext(Dispatchers.Default) {
-                        subs.render((t * 1000).toLong(), target, clear = true, force = true)
+                        broll?.render((t * 1000).toLong(), target, clear = true, force = true)
+                        subs.render((t * 1000).toLong(), target, clear = broll == null, force = true)
                         hook?.render((((hookTime ?: (t + lead))) * 1000).toLong(), target, clear = false, force = true)
                     }
                     image = target
@@ -273,6 +276,7 @@ private fun AssOverlay(state: EditorState, player: ExoPlayer, composition: Compo
                 }
             } finally {
                 subs.close()
+                broll?.close()
                 hook?.close()
             }
         }

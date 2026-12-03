@@ -1,5 +1,6 @@
 package id.clipmi.core.settings
 
+import id.clipmi.core.broll.BrollSettings
 import id.clipmi.core.php.Php
 import id.clipmi.core.render.CaptionStyle
 import id.clipmi.core.render.Fonts
@@ -40,13 +41,19 @@ data class ParsedPack(
     val corrections: List<JsonObject>,
     val bumpers: List<PackBumper>,
     val skipped: Int,
+    /** Pengaturan B-roll tim (khusus ClipMI HP; desktop mengabaikan kuncinya); null = paket tidak membawanya. */
+    val broll: PackBroll? = null,
 )
+
+/** Pengaturan B-roll di paket: sakelar, tema, dan cakupan bawaan. */
+data class PackBroll(val enabled: Boolean, val theme: String, val coverage: String)
 
 data class PackPreview(
     val stylesNew: Int, val stylesUpdated: Int,
     val framesNew: Int, val framesUpdated: Int,
     val correctionsNew: Int, val correctionsUpdated: Int,
     val bumpers: Int, val prompt: Boolean, val skipped: Int,
+    val broll: Boolean = false,
 )
 
 /**
@@ -213,8 +220,23 @@ object TeamPack {
             corrections = corrections,
             bumpers = bumpers,
             skipped = skipped,
+            broll = parseBroll(data["broll"]),
         )
     }
+
+    /** Kunci `"broll": {"enabled": bool, "theme": "light"|"dark", "coverage": "area"|"full"}`; tidak valid = diabaikan. */
+    private fun parseBroll(value: JsonElement?): PackBroll? {
+        val o = value as? JsonObject ?: return null
+        val enabled = (o["enabled"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: return null
+        val theme = (o["theme"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in BrollSettings.THEMES } ?: BrollSettings.DEFAULT_THEME
+        val coverage = (o["coverage"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in BrollSettings.COVERAGES } ?: BrollSettings.DEFAULT_COVERAGE
+        return PackBroll(enabled, theme, coverage)
+    }
+
+    /** Kunci `broll` untuk paket yang diekspor. */
+    fun brollJson(broll: PackBroll): JsonObject = JsonObject(
+        mapOf("enabled" to JsonPrimitive(broll.enabled), "theme" to JsonPrimitive(broll.theme), "coverage" to JsonPrimitive(broll.coverage)),
+    )
 
     /** Ringkasan perubahan sebelum paket diterapkan; nama dibandingkan tanpa peduli huruf besar/kecil. */
     fun preview(pack: ParsedPack, styleNames: Collection<String>, frameNames: Collection<String>, correctionWords: Collection<String>): PackPreview {
@@ -227,7 +249,7 @@ object TeamPack {
         val corrections = count(pack.corrections, "wrong_text", correctionWords)
         return PackPreview(
             pack.captionStyles.size - styles, styles, pack.frameStyles.size - frames, frames,
-            pack.corrections.size - corrections, corrections, pack.bumpers.size, pack.promptTemplate != null, pack.skipped,
+            pack.corrections.size - corrections, corrections, pack.bumpers.size, pack.promptTemplate != null, pack.skipped, pack.broll != null,
         )
     }
 

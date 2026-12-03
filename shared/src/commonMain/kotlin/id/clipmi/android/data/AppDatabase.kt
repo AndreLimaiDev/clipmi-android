@@ -17,7 +17,7 @@ import androidx.room.RoomDatabaseConstructor
         BumperEntity::class, SocialAccountEntity::class, ScheduleEntity::class, ScheduleAccountEntity::class, PostStatEntity::class,
         PerformanceReportEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 @ConstructedBy(AppDatabaseConstructor::class)

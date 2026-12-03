@@ -13,7 +13,7 @@ import java.io.File
 
 /**
  * Database desktop di [directory] (folder data aplikasi); database baru langsung di skema terbaru dengan gaya bawaan
- * (sama dengan iOS). Migrasi 10→12 untuk database yang dipulihkan dari cadangan lama.
+ * (sama dengan iOS). Migrasi 10→13 untuk database yang dipulihkan dari cadangan lama.
  */
 fun openDatabase(directory: String): AppDatabase =
     Room.databaseBuilder<AppDatabase>(name = File(directory, AppDatabase.NAME).absolutePath)
@@ -28,6 +28,11 @@ fun openDatabase(directory: String): AppDatabase =
             object : Migration(11, 12) {
                 override fun migrate(connection: SQLiteConnection) {
                     MIGRATION_11_12_SQL.forEach { connection.execSQL(it) }
+                }
+            },
+            object : Migration(12, 13) {
+                override fun migrate(connection: SQLiteConnection) {
+                    MIGRATION_12_13_SQL.forEach { connection.execSQL(it) }
                 }
             },
         )

@@ -186,13 +186,13 @@ interface ClipDao {
         crop_position = :cropPosition, crop_zoom = :cropZoom, crop_y = :cropY, hook = :hook,
         show_hook_overlay = :showHookOverlay, hook_layout = :hookLayout, keywords = :keywords,
         cover_time = :coverTime, cover_path = :coverPath, cover_title = :coverTitle, cover_in_video = :coverInVideo, cover_layout = :coverLayout,
-        intro_id = :introId, outro_id = :outroId, edited_at = :now, updated_at = :now WHERE id = :id""",
+        intro_id = :introId, outro_id = :outroId, broll = :broll, edited_at = :now, updated_at = :now WHERE id = :id""",
     )
     suspend fun updateEditor(
         id: Long, start: Double, end: Double, cuts: String?, subtitleLines: String?, subtitleEdited: Boolean,
         captionStyleId: Long?, frameStyleId: Long?, cropPosition: Int?, cropZoom: Int?, cropY: Int?, hook: String?,
         showHookOverlay: Boolean, hookLayout: String?, keywords: String?, coverTime: Double?, coverPath: String?,
-        coverTitle: Boolean, coverInVideo: Boolean, coverLayout: String?, introId: Long?, outroId: Long?, now: Long = nowMillis(),
+        coverTitle: Boolean, coverInVideo: Boolean, coverLayout: String?, introId: Long?, outroId: Long?, broll: String?, now: Long = nowMillis(),
     )
 
     /** Jalur "ikuti pembicara" (JSON [id.clipmi.core.render.SpeakerTrackData]); null = belum dideteksi. */

@@ -213,3 +213,95 @@ memperlambat libass. Uji lewat Lab Fase 0 sebelum Tahap 1 selesai.
 
 Kode bersama (`core` untuk render, `composeApp` untuk editor): iPhone, Windows, dan Mac sekaligus; Android menyusul
 karena layarnya masih terpisah.
+
+### Tahap 1 (dikerjakan 2 Desember 2026)
+
+- Data: `app/src/main/assets/quran` (Tanzil Uthmani 1.1 dan terjemahan Kemenag, apa adanya, CRLF, ditandai `binary`
+  di `.gitattributes`; SHA-256 dikunci `QuranIntegrityTest`). Atribusi di `assets/licenses/Tanzil-Quran.txt` dan
+  `THIRD-PARTY.txt` desktop. Font `AmiriQuran.ttf` (OFL) di `assets/fonts`, keluarga "Amiri Quran".
+- Core: `QuranText`/`AyahRef`/`Surahs`, `BrollPlan` (kolom `clips.broll`, waktu detik sumber), `BrollSettings`,
+  `BrollSchedule` (potongan, tumpang tindih), `AyahCard` (basmalah di baris sendiri, nomor ayat dalam kurung hias
+  ﴿٣٠﴾ karena di libass U+06DD tidak melingkupi angkanya, baris Arab dibungkus RLE…PDF, batas 340/520 huruf), `ClipRender.brollTrack`, `RenderGraph.filter(broll = true)`, kunci `broll` di Paket Tim.
+- Database 12 → 13 (`clips.broll`), ikut sinkron otomatis.
+- Render dan pratinjau B-roll di Android, iPhone, Windows, Mac. Pengaturan (sakelar, tema, cakupan) di semua platform;
+  panel editor **hanya Android** (tab B-roll: tema/cakupan klip, daftar adegan, tambah/ganti ayat, mulai/selesai di
+  posisi putar yang dipaskan ke kata, peringatan > 40%).
+- Uji kecepatan HP: `adb shell am start -S -n id.clipmi.android/.MainActivity --es lab broll [--es theme light]
+  [--es coverage full]` (butuh `lab/input.mp4`).
+- Hasil Mi 8 Lite (2 Des 2026, varian `rc`, video 1920×800, klip 30 dtk dengan 2 kartu ayat 10 dtk, gelap + area):
+  pratinjau libass 11,5 ms/frame rata-rata (p95 17,8; maks 23,3) — muat di 30 fps. Render 103,7 dtk tanpa B-roll
+  vs 170,1 dtk dengan B-roll (+64%, 0,29× → 0,18× waktu nyata). Tema terang belum diukur.
+- Optimasi (2 Des 2026): biaya libass/FFmpeg sebanding dengan luas gambar yang ditimpa tiap frame, bukan jumlah
+  lapisan. Adegan kartu dibagi tiga fase: selama memudar masuk (0,5 dtk) dan keluar (0,22 dtk) semua lapisan utuh;
+  di fase tengah latar, pola, cahaya, dan bayangan hanya digambar di empat pita sekeliling kartu (`\clip` persegi /
+  `\iclip`), dan garis tepi kartu jadi cincin terpisah berisi transparan (dengan `\bord` pada isi, libass membuat
+  gambar tepi seluas kartu lagi). Tampilan sama (PSNR ≥ 59 dB terhadap versi lama di semua frame uji).
+  - PC (satu utas, 12 dtk): gelap-area 11,1 → 5,7 dtk, terang-area 7,4 → 4,0 dtk.
+  - Mi 8 Lite (gelap + area): pratinjau 11,5 → 6,5 ms/frame (p95 11,0); render 105,6 dtk tanpa B-roll vs
+    154,7 dtk dengan B-roll (+46%, sebelumnya +64%).
+- Frame diam (3 Des 2026): biaya libass dibayar ulang setiap frame walau kartu sudah diam. Untuk adegan yang
+  panggungnya buram penuh (kartu kutipan/ayat), render memakai `broll.ass` tanpa bagian diam adegan
+  (`BrollAss.buildRender`: event dipotong di awal bagian diam tanpa pudar keluar, dilanjutkan dalam keadaan akhir
+  saat memudar keluar) dan `broll-full.ass`. Graph (`RenderGraph.filter(stills = ...)`): video dicabang, frame
+  pertama bagian diam diberi `broll-full.ass`, dipotong (kolom tengah + dua kolom samping; sudut membulat tetap
+  libass) dan di-`loop`. Cabang utama (`broll.ass`) dipotong per waktu dengan `trim`: segmen di luar bagian diam
+  lewat apa adanya, segmen bagian diam ditempeli potongan (`overlay=x:y:shortest=1:format=yuv420`), lalu semua
+  segmen disambung `concat`. Pratinjau tetap memakai ASS lengkap.
+  - Versi pertama memakai overlay sepanjang klip dengan `enable` dan `tpad` sebelum bagian diam. Di HP hematnya
+    hilang pada klip dua kartu (30 dtk: 155,9 → 148,8 dtk): framesync overlay menyalin frame utama 1080×1920 di
+    setiap frame selama input kedua masih jalan, walau overlay mati — enam overlay = enam salinan per frame. Dengan
+    segmen, overlay hanya bekerja di dalam bagian diam.
+  - Catatan FFmpeg: overlay yuv420 hanya menerima potongan YUVA; potongan diubah ke `yuva420p` sekali sebelum
+    `loop` (kalau tidak, konversi otomatis berjalan tiap frame), dan `format=yuv420p` sebelum `ass` mencegah
+    seluruh rantai utama ikut dinegosiasikan ke YUVA (lebih lambat). Tanpa `shortest=1` render tidak berhenti.
+    Overlay logo yang sudah ada masih `format=auto` (sama dengan desktop) — kandidat perbaikan terpisah.
+  - `concat` menaksir panjang segmen dari jarak frame rata-rata; segmen pertama tetap ber-pts asli, galat waktu
+    frame 0,125 ms di uji PC (frame pertama sumber di 0,011 dtk). Video fps variabel: batas segmen bisa bergeser
+    kurang dari satu frame.
+  - Hasil sama dengan ASS lengkap: PSNR minimum 80,7 dB di semua frame keempat kombinasi tema/cakupan
+    (dibandingkan per nomor frame, tanpa subtitle).
+  - PC (graph render nyata, waktu dinding, klip 19 dtk dengan kartu 11 dtk): tanpa B-roll 2,5 dtk; ASS lengkap
+    9,0 dtk; frame diam versi pertama 5,7 dtk (tambahan 6,5 → 3,2 dtk).
+  - PC, klip Lab HP 30 dtk dua kartu (`-benchmark`, filter satu utas, tanpa encode): tanpa B-roll 9,1 dtk; ASS
+    lengkap 21,9; frame diam versi pertama 16,4; segmen 13,8 (tambahan 12,8 → 7,3 → 4,7 dtk).
+  - Mi 8 Lite (`rc`, gelap + area): klip 14 dtk satu kartu, versi pertama: tanpa 50,1 dtk, lengkap 76,2, frame
+    diam 65,3. Klip 30 dtk dua kartu: tanpa 103,9 dtk, lengkap 150,0 (+44%), segmen **126,5 (+22%)** — versi
+    pertama 148,8. Hasil HP: 720 frame dan durasi sama dengan versi lengkap, PSNR rata-rata 59 dB (selisih encoder
+    MediaCodec). Pratinjau tetap 6,5 ms/frame.
+  - Diam sebagian (3 Des 2026): selama teks ayat masih tersapu masuk (±1,7 dtk per kartu, sisa biaya terbesar),
+    latar, bayangan, dan kartu (lapisan ≤ 3) sudah diam. `partialWindow` mencari awal paling dini (sesudah kartu
+    selesai muncul) ketika semua event yang masih bergerak berada di atas lapisan kartu; lapisan diam di bawahnya
+    ikut frame diam (`BrollStill.partial`), event yang bergerak pindah ke `broll-top.ass` yang digambar sesudah
+    `concat`, lalu bagian diam penuh langsung menyambung. `broll.ass` kini digambar sebelum `split` dengan waktu
+    asli (di bawah potongan), jadi hanya `broll-top.ass` dan subtitle yang kena galat waktu concat; versi awal yang
+    menggambar `broll.ass` sesudah concat menggambar dua kali pola bintang tema gelap (bintang di bagian sisa tidak
+    di-clip, PSNR mentok 61,65 dB). Potongan diinset 2 px dari tepi panggung (piksel tepi tidak buram penuh).
+  - Hasil sama dengan ASS lengkap: PSNR minimum 74,8–85,6 dB keempat kombinasi (tanpa subtitle, referensi digeser
+    sama dengan concat hanya selama bagian diam sebagian).
+  - PC, klip 19 dtk satu kartu (`-benchmark`, filter satu utas, tanpa encode), tambahan atas tanpa B-roll —
+    lengkap / segmen / diam sebagian: terang+penuh 9,8 / 3,4 / 2,3 dtk; terang+area 5,4 / 2,5 / 1,9; gelap+penuh
+    11,7 / 4,6 / 3,3; gelap+area 7,3 / 3,4 / 2,7 (tambahan turun lagi 22–32% dari segmen).
+  - Di HP hemat itu tidak muncul (30 dtk dua kartu: diam sebagian 132,6 dtk, segmen 126,5). Diurai di Lab
+    (`--es variants tanpa,struktur,ass,dengan`): struktur graph dengan ASS kosong +10,6 dtk, `broll.ass` saja +9,4.
+    Tiga penyebab, semuanya diperbaiki:
+    - `ass` butuh frame yang bisa ditulis; di belakang `split` frame masih dipegang cabang lain, jadi disalin tiap
+      frame. `broll.ass` kini digambar sebelum `split`.
+    - Pita tepi 2 px (inset potongan) menangkap semua bintang sepanjang tepi panggung, masing-masing dengan `\clip`
+      vektor panggung seluas panggung, dibayar ulang tiap frame (PC ~1 dtk per klip). Bagian potongan kini dibelah
+      di batas kotak sudut membulat: bagian datar memakai `\clip` persegi bagiannya (bintang masuk ke setiap bagian
+      datar yang disentuhnya, tiap piksel tetap sekali), hanya kotak kecil di sudut yang memakai `\clip` vektor.
+      PC gelap+area 5,35 → 4,70 dtk; PSNR naik (min 81,5 dB). Di HP: 127,8 dtk (setara segmen).
+    - `overlay` mencampur alfa per piksel walau potongan buram penuh, dan di ARM campuran itu tanpa SIMD (x86 punya).
+      Bagian diam kini disusun dengan `xstack` (salin saja) dari potongan + ubin frame utama di luar potongan
+      (`RenderGraph.tiles`, `crop` tanpa salin). Ubin tidak boleh bertumpuk: xstack menyalin input secara paralel,
+      urutan tidak dijamin (uji bertumpuk: potongan tertimpa). Hasil identik dengan overlay (PSNR inf, pts sama).
+      FFmpeg Android dibangun ulang dengan `xstack` (`native/ffmpeg-config.sh`); desktop sudah punya. FFmpeg iOS
+      (`clipmi-ios-native`) belum: iOS tetap memakai overlay (`RenderGraph.filter(xstack = false)`,
+      `ffmpegHasXstack`) sampai xcframework-nya dibangun ulang.
+  - Mi 8 Lite (`rc`, gelap + area, 30 dtk dua kartu, 4 Des 2026): tanpa 106,5 dtk, struktur (ASS kosong) 106,0 —
+    struktur kini gratis —, diam sebagian **122,0 (+14,5%)**, lengkap 151,2 (+42%). Tambahan B-roll turun 65% dari
+    ASS lengkap (sebelumnya segmen +22%). Hasil HP: 720 frame dan durasi sama dengan lengkap, PSNR rata-rata 58,4 dB
+    (bagian diam 63–66 dB; minimum 46,5 di frame 1–7 sebelum B-roll = pemanasan encoder MediaCodec).
+  - Catatan build: Gradle tidak mendeteksi `libffmpeg.so` baru lewat junction `native/out`; hapus
+    `app/build/intermediates/{merged_jni_libs,merged_native_libs,stripped_native_libs}/<varian>` setelah membangun
+    ulang FFmpeg, lalu cek ukuran `lib/arm64-v8a/libffmpeg.so` di APK.

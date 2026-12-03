@@ -107,6 +107,7 @@ if (desktopEnabled) {
     val prepareDesktopResources = tasks.register<Sync>("prepareDesktopResources") {
         into(layout.buildDirectory.dir("desktop-resources"))
         from(rootProject.file("app/src/main/assets/fonts")) { into("common/fonts") }
+        from(rootProject.file("app/src/main/assets/quran")) { into("common/quran") }
         from(rootProject.file("app/src/main/res/font")) { into("common/font") }
         from(rootProject.file("native/desktop/licenses")) { into("common/licenses") }
         from(desktopNativeOut) {

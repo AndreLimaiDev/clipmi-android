@@ -30,8 +30,13 @@ object Fonts {
         "Permanent Marker" to Font("Permanent Marker", false, "PermanentMarker-Regular.ttf"),
     )
 
+    /** Font khusus B-roll (teks Arab kartu ayat); tidak ditawarkan di pemilih gaya, hanya untuk pengukuran dan libass. */
+    val BROLL: Map<String, Font> = linkedMapOf(
+        "Amiri Quran" to Font("Amiri Quran", false, "AmiriQuran.ttf"),
+    )
+
     /** File font untuk keluarga ini, atau file font bawaan. */
-    fun file(family: String?): String = (AVAILABLE[family] ?: COVER[family] ?: AVAILABLE.getValue(DEFAULT)).file
+    fun file(family: String?): String = (AVAILABLE[family] ?: COVER[family] ?: BROLL[family] ?: AVAILABLE.getValue(DEFAULT)).file
 }
 
 /**

@@ -41,6 +41,8 @@ import id.clipmi.android.ui.components.SubScreenHeader
 import id.clipmi.android.ui.theme.ClipMi
 import id.clipmi.android.ui.theme.ClipMiIcons
 import id.clipmi.core.render.Fonts
+import id.clipmi.core.settings.PackBroll
+import id.clipmi.core.broll.BrollSettings
 import id.clipmi.core.settings.PackPreview
 import id.clipmi.core.settings.ParsedPack
 import id.clipmi.core.settings.TeamPack
@@ -96,6 +98,7 @@ class IosTeamPacks(
         val frameIds: Set<Long>,
         val bumperIds: Set<Long>,
         val corrections: Boolean,
+        val broll: Boolean = true,
     )
 
     suspend fun contents(): Contents = Contents(
@@ -140,6 +143,18 @@ class IosTeamPacks(
             if (selection.prompt) {
                 put("prompt_template", settings.promptTemplate())
                 put("prompt_max_tokens", settings.promptMaxTokens())
+            }
+            if (selection.broll) {
+                val s = db.settings()
+                put(
+                    "broll",
+                    TeamPack.brollJson(
+                        PackBroll(
+                            s.get(BrollSettings.KEY_ENABLED) == "1", BrollSettings.theme(s.get(BrollSettings.KEY_THEME)),
+                            BrollSettings.coverage(s.get(BrollSettings.KEY_COVERAGE)),
+                        ),
+                    ),
+                )
             }
             put("caption_styles", buildJsonArray { styles.captionStyles().filter { it.id in selection.captionIds }.forEach { add(captionJson(it)) } })
             put("frame_styles", buildJsonArray { styles.frameStyles().filter { it.id in selection.frameIds }.forEach { add(frameJson(it)) } })
@@ -227,6 +242,12 @@ class IosTeamPacks(
         val styles = db.styles()
         if (pack.promptTemplate != null || pack.promptMaxTokens != null) {
             settings.savePrompt(pack.promptTemplate ?: settings.promptTemplate(), pack.promptMaxTokens?.toInt() ?: settings.promptMaxTokens())
+        }
+        pack.broll?.let { b ->
+            val s = db.settings()
+            s.put(BrollSettings.KEY_ENABLED, if (b.enabled) "1" else "0")
+            s.put(BrollSettings.KEY_THEME, b.theme)
+            s.put(BrollSettings.KEY_COVERAGE, b.coverage)
         }
         var defaultCaption: Long? = null
         for (data in pack.captionStyles) {
@@ -437,6 +458,11 @@ fun TeamPackScreen(packs: IosTeamPacks, onBack: () -> Unit) {
                 Text("Kamus koreksi: ${preview.correctionsNew} baru, ${preview.correctionsUpdated} diperbarui", style = MaterialTheme.typography.bodyMedium, color = c.text)
                 if (preview.bumpers > 0) Text("Galeri intro & outro: ${preview.bumpers} video", style = MaterialTheme.typography.bodyMedium, color = c.text)
                 Text("Template prompt: " + if (preview.prompt) "diganti dengan versi paket" else "tidak berubah", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                parsed.broll?.let { b ->
+                    val theme = BrollSettings.THEME_LABELS.firstOrNull { it.first == b.theme }?.second ?: b.theme
+                    val coverage = BrollSettings.COVERAGE_LABELS.firstOrNull { it.first == b.coverage }?.second ?: b.coverage
+                    Text("B-roll: " + (if (b.enabled) "menyala" else "mati") + " · $theme · $coverage", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                }
                 if (preview.skipped > 0) Text("${preview.skipped} entri tidak valid akan dilewati", style = MaterialTheme.typography.bodyMedium, color = c.warn)
             }
             PrimaryButton("Terapkan", modifier = Modifier.fillMaxWidth(), onClick = {
@@ -463,7 +489,8 @@ private fun ExportChooser(contents: IosTeamPacks.Contents, onDismiss: () -> Unit
     var frames by remember { mutableStateOf(contents.frames.map { it.id }.toSet()) }
     var bumperIds by remember { mutableStateOf(contents.bumpers.map { it.id }.toSet()) }
     var corrections by remember { mutableStateOf(contents.corrections > 0) }
-    val nothing = !prompt && captions.isEmpty() && frames.isEmpty() && bumperIds.isEmpty() && !corrections
+    var broll by remember { mutableStateOf(true) }
+    val nothing = !prompt && !broll && captions.isEmpty() && frames.isEmpty() && bumperIds.isEmpty() && !corrections
 
     ClipMiSheet(onDismiss, title = "Pilih isi paket", subtitle = "Hanya yang dicentang ikut diekspor. API key tidak pernah ikut.") {
         CheckRow("Template prompt", "Prompt pemilihan momen dan batas token", prompt) { prompt = it }
@@ -471,9 +498,10 @@ private fun ExportChooser(contents: IosTeamPacks.Contents, onDismiss: () -> Unit
         ChoiceGroup("Gaya bingkai", contents.frames, frames) { frames = it }
         ChoiceGroup("Intro & outro", contents.bumpers, bumperIds) { bumperIds = it }
         if (contents.corrections > 0) CheckRow("Kamus koreksi", "${contents.corrections} kata", corrections) { corrections = it }
+        CheckRow("B-roll", "Sakelar, tema, dan cakupan bawaan", broll) { broll = it }
         if (nothing) Text("Pilih minimal satu isi.", style = MaterialTheme.typography.bodySmall, color = c.bad)
         PrimaryButton("Ekspor", modifier = Modifier.fillMaxWidth(), icon = ClipMiIcons.Download, enabled = !nothing, onClick = {
-            onExport(IosTeamPacks.Selection(prompt, captions, frames, bumperIds, corrections))
+            onExport(IosTeamPacks.Selection(prompt, captions, frames, bumperIds, corrections, broll))
         })
     }
 }

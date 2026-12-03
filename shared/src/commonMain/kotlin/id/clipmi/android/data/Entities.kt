@@ -248,6 +248,8 @@ data class ClipEntity(
      * dan "manual" (posisi yang diatur sendiri per adegan). Berlaku bila crop_position null dan rentangnya cocok.
      */
     @ColumnInfo(name = "speaker_track") val speakerTrack: String? = null,
+    /** B-roll klip (JSON [id.clipmi.core.broll.BrollPlan], waktu detik video sumber); null = tanpa B-roll. */
+    val broll: String? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long = nowMillis(),
     @ColumnInfo(name = "updated_at") val updatedAt: Long = nowMillis(),
 ) {

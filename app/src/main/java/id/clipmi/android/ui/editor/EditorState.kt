@@ -15,6 +15,7 @@ import id.clipmi.android.domain.decodeSpeakerTrack
 import id.clipmi.android.domain.encodeSpeakerTrack
 import id.clipmi.android.domain.toCore
 import id.clipmi.core.analysis.Keywords
+import id.clipmi.core.broll.QuranText
 import id.clipmi.core.render.AssWriter
 import id.clipmi.core.render.CaptionStyle
 import id.clipmi.core.render.ClipEditor
@@ -62,6 +63,8 @@ data class EditorSnapshot(
     val outroId: Long? = null,
     /** Posisi crop manual per adegan saat mengikuti pembicara (waktu project). */
     val speakerManual: List<SpeakerTrackData.ManualPosition> = emptyList(),
+    /** Rencana B-roll klip (JSON [id.clipmi.core.broll.BrollPlan]); null = tanpa adegan. */
+    val broll: String? = null,
 ) {
     val hasCover: Boolean get() = coverTime != null || coverPath != null
 }
@@ -118,6 +121,10 @@ class EditorState(
         private set
 
     val projectDuration: Double? get() = project.durationSeconds
+
+    /** B-roll menyala di Pengaturan (tab B-roll tampil) dan data ayat untuk kartu (null = belum/gagal dimuat). */
+    var brollEnabled by mutableStateOf(false)
+    var quran by mutableStateOf<QuranText?>(null)
 
     /** Hasil deteksi pembicara klip ini (dari database atau deteksi di editor); null = belum pernah dideteksi. */
     var speakerBase by mutableStateOf(decodeSpeakerTrack(entity.speakerTrack))
@@ -237,7 +244,7 @@ class EditorState(
         showHookOverlay = s.showHookOverlay, hookLayout = s.hookLayout?.toString(), captionStyleId = s.captionStyleId, frameStyleId = s.frameStyleId,
         cropPosition = s.cropPosition, cropZoom = s.cropZoom, cropY = s.cropY, coverTime = s.coverTime, coverPath = s.coverPath,
         coverTitle = s.coverTitle, coverInVideo = s.coverInVideo, coverLayout = s.coverLayout, introId = s.introId, outroId = s.outroId,
-        speakerTrack = storedTrack(s)?.let(::encodeSpeakerTrack),
+        speakerTrack = storedTrack(s)?.let(::encodeSpeakerTrack), broll = s.broll,
     )
 
     fun composition() = core.composition(spec())
@@ -315,7 +322,7 @@ class EditorState(
                     s.clip.subtitleEdited, s.captionStyleId, s.frameStyleId, s.cropPosition, s.cropZoom, s.cropY,
                     s.hook, s.showHookOverlay, s.hookLayout?.toString(),
                     s.keywords.takeIf { it.isNotEmpty() }?.let { container.analysis.encodeList(it) },
-                    s.coverTime, s.coverPath, s.coverTitle, s.coverInVideo, s.coverLayout, s.introId, s.outroId,
+                    s.coverTime, s.coverPath, s.coverTitle, s.coverInVideo, s.coverLayout, s.introId, s.outroId, s.broll,
                 )
                 if (speakerBase != null) container.speakers.save(entity.id, storedTrack(s))
             }
@@ -328,7 +335,11 @@ class EditorState(
         tracksJob = scope.launch {
             delay(if (tracks == null) 0 else 120)
             val spec = spec()
-            tracks = withContext(Dispatchers.Default) { core.previewTracks(spec, core.composition(spec), segments) }
+            val brollPlan = snapshot.broll
+            tracks = withContext(Dispatchers.Default) {
+                val broll = container.settings.brollInput(brollPlan, container.renderer.quran())
+                core.previewTracks(spec, core.composition(spec), segments, broll = broll)
+            }
         }
     }
 
@@ -371,8 +382,12 @@ class EditorState(
                 introId = clip.introId,
                 outroId = clip.outroId,
                 speakerManual = decodeSpeakerTrack(clip.speakerTrack)?.manual.orEmpty(),
+                broll = clip.broll,
             )
-            return EditorState(container, scope, clip, project, container.renderer.segments(project.id), source, snapshot)
+            val state = EditorState(container, scope, clip, project, container.renderer.segments(project.id), source, snapshot)
+            state.brollEnabled = container.settings.broll()
+            if (state.brollEnabled) state.quran = withContext(Dispatchers.IO) { container.renderer.quran() }
+            return state
         }
     }
 }

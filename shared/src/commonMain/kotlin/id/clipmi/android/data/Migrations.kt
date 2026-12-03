@@ -14,3 +14,8 @@ val MIGRATION_11_12_SQL = listOf(
     "ALTER TABLE `caption_styles` ADD COLUMN `highlight_width` INTEGER",
     "ALTER TABLE `caption_styles` ADD COLUMN `highlight_y` INTEGER",
 )
+
+/** Versi 12 → 13: B-roll per klip (JSON). */
+val MIGRATION_12_13_SQL = listOf(
+    "ALTER TABLE `clips` ADD COLUMN `broll` TEXT",
+)

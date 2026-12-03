@@ -1,0 +1,15 @@
+Teks Al-Qur'an dan terjemahan untuk kartu ayat B-roll (assets/quran)
+
+quran-uthmani.txt
+  Tanzil Quran Text (Uthmani, Version 1.1), Copyright (C) 2007-2026 Tanzil Project.
+  Lisensi: Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
+  Sumber: https://tanzil.net
+  Berkas disertakan apa adanya, tanpa diubah, lengkap dengan blok hak ciptanya di akhir berkas.
+
+id.indonesian.txt
+  Terjemahan Bahasa Indonesia, Kementerian Agama Republik Indonesia, lewat Tanzil.net
+  (https://tanzil.net/trans/). Syarat Tanzil: hanya untuk keperluan nonkomersial.
+  Berkas disertakan apa adanya, tanpa diubah.
+
+Font Amiri Quran (Khaled Hosny, SIL Open Font License 1.1) dipakai untuk teks Arab; lisensinya di
+fonts/AmiriQuran-OFL.txt.

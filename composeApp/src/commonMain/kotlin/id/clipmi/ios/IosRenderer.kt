@@ -6,6 +6,10 @@ import id.clipmi.android.data.ClipEntity
 import id.clipmi.android.data.FrameStyleEntity
 import id.clipmi.android.data.ProjectEntity
 import id.clipmi.android.data.RenderStatus
+import id.clipmi.core.broll.BrollInput
+import id.clipmi.core.broll.BrollPlan
+import id.clipmi.core.broll.BrollSettings
+import id.clipmi.core.broll.QuranText
 import id.clipmi.core.php.Php
 import id.clipmi.core.render.AssWriter
 import id.clipmi.core.render.CaptionStyle
@@ -99,6 +103,25 @@ class IosRenderer(private val repo: Repository, val engine: MediaEngine) {
     /** Font tambahan pengguna; [fontsDir] = folder gabungan font bawaan + tambahan (disamakan saat aplikasi dibuka). */
     val userFonts = IosUserFonts(repo, engine).also { it.sync() }
     val fontsDir get() = userFonts.dir
+
+    /**
+     * Teks Al-Qur'an dan terjemahan Tanzil untuk kartu ayat B-roll, di samping folder font bawaan (bundel iOS `quran/`,
+     * sumber daya desktop, atau `app/src/main/assets/quran` di repo). Dimuat sekali; null bila berkasnya tidak ada.
+     */
+    val quran: QuranText? by lazy {
+        val dir = engine.fontsDirectory().substringBeforeLast('/') + "/quran"
+        val arabic = readText("$dir/${QuranText.ARABIC_FILE}") ?: return@lazy null
+        val translation = readText("$dir/${QuranText.TRANSLATION_FILE}") ?: return@lazy null
+        QuranText.parse(arabic, translation)
+    }
+
+    /** Masukan B-roll klip (rencana [broll] + Pengaturan); null bila B-roll mati atau klip tanpa adegan. */
+    suspend fun brollInput(broll: String?): BrollInput? {
+        val settings = db.settings()
+        if (settings.get(BrollSettings.KEY_ENABLED) != "1" || BrollPlan.parse(broll).scenes.isEmpty()) return null
+        val quran = withContext(Dispatchers.Default) { quran }
+        return BrollInput.of(true, broll, settings.get(BrollSettings.KEY_THEME), settings.get(BrollSettings.KEY_COVERAGE), quran)
+    }
 
     /** Jalur "ikuti pembicara" (Apple Vision). */
     val speakers = IosSpeakers(repo, this)
@@ -280,7 +303,16 @@ class IosRenderer(private val repo: Repository, val engine: MediaEngine) {
         composition.watermark?.let { writeText("$workDir/watermark.txt", it.text) }
         val (inputs, imageArgs) = frameImages(frame, workDir)
 
-        var filter = RenderGraph.filter(composition, inputs, keep).removeSuffix("[v]") + "[joined]"
+        // B-roll di atas video, di bawah logo/watermark/subtitle; tanpa adegan graph tidak berubah.
+        // Bagian diam adegan ditempel sebagai frame diam (jauh lebih ringan daripada libass per frame).
+        val broll = brollInput(clip.broll)?.let { core.brollRender(spec, composition, it) }
+        broll?.let {
+            writeText("$workDir/broll.ass", it.ass)
+            writeText("$workDir/broll-still.ass", it.still)
+            writeText("$workDir/broll-top.ass", it.top)
+        }
+        var filter = RenderGraph.filter(composition, inputs, keep, broll = broll != null, stills = broll?.stills.orEmpty(), xstack = ffmpegHasXstack)
+            .removeSuffix("[v]") + "[joined]"
         var next = imageArgs.count { it == "-i" } + 1
         var coverInput: Int? = null
         if (cover != null && clip.coverInVideo) {

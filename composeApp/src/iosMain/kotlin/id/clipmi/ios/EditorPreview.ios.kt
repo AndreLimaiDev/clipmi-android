@@ -279,6 +279,9 @@ internal actual fun AssOverlay(state: EditorState, composition: Composition, pre
         val height = (width.toFloat() * composition.canvas.height / composition.canvas.width).roundToInt().coerceAtLeast(2)
 
         LaunchedEffect(tracks, width, height) {
+            // B-roll di bawah subtitle dan hook (urutan sama dengan render).
+            val broll = tracks.broll?.let { engine.assCreate(width, height) }
+            if (broll != null) engine.assLoad(broll, tracks.broll!!)
             val subs = engine.assCreate(width, height)
             val hook = tracks.hook?.let { engine.assCreate(width, height) }
             engine.assLoad(subs, tracks.subs)
@@ -300,13 +303,15 @@ internal actual fun AssOverlay(state: EditorState, composition: Composition, pre
                     last = ms to hookMs
                     pixels.usePinned { pinned ->
                         val address = pinned.addressOf(0).toLong()
-                        engine.assRender(subs, ms, address, width, height, true)
+                        if (broll != null) engine.assRender(broll, ms, address, width, height, true)
+                        engine.assRender(subs, ms, address, width, height, broll == null)
                         if (hook != null) engine.assRender(hook, hookMs, address, width, height, false)
                     }
                     image = SkiaImage.makeRaster(info, pixels, width * 4).toComposeImageBitmap()
                 }
             } finally {
                 engine.assDestroy(subs)
+                if (broll != null) engine.assDestroy(broll)
                 if (hook != null) engine.assDestroy(hook)
             }
         }

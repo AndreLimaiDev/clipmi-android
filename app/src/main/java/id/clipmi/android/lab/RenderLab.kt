@@ -243,6 +243,88 @@ class RenderLab(private val context: Context, private val log: LabLog) {
         )
     }
 
+    /**
+     * B-roll: klip dengan dua kartu ayat (21:30 dan 2:153) dirender tanpa dan dengan `broll.ass` (jalur aplikasi), lalu
+     * waktu `AssRenderer` per frame pratinjau (540×960) selama kartu tampil. Parameter: start, seconds (bawaan 30),
+     * theme=light|dark, coverage=area|full.
+     */
+    suspend fun broll(params: Map<String, String>) {
+        val start = params["start"]?.toDouble() ?: 60.0
+        val seconds = params["seconds"]?.toDouble() ?: 30.0
+        val theme = id.clipmi.core.broll.BrollSettings.theme(params["theme"] ?: "dark")
+        val coverage = id.clipmi.core.broll.BrollSettings.coverage(params["coverage"])
+        val fonts = AssRenderer.installFonts(context)
+        val quran = checkNotNull(id.clipmi.android.domain.QuranAssets.load(context)) { "data ayat tidak terbaca" }
+        val core = id.clipmi.core.render.ClipRender(id.clipmi.core.render.AssWriter(id.clipmi.android.domain.FontMeasurer(fonts)))
+        val frame = if (coverage == id.clipmi.core.broll.BrollStage.AREA) {
+            id.clipmi.core.render.FrameStyle.DEFAULT.copy(mode = "top", videoHeight = 60, videoPosition = "center", cornerRadius = 44, background = "color")
+        } else {
+            id.clipmi.core.render.FrameStyle.DEFAULT
+        }
+        val clip = id.clipmi.core.render.ClipSpec(startTime = start, endTime = start + seconds, title = "Uji B-roll", frame = frame)
+        val composition = core.composition(clip)
+        val plan = id.clipmi.core.broll.BrollPlan(
+            scenes = listOf(
+                id.clipmi.core.broll.BrollScene(id.clipmi.core.broll.BrollScene.AYAH, start + 2, start + 12, "21:30"),
+                id.clipmi.core.broll.BrollScene(id.clipmi.core.broll.BrollScene.AYAH, start + 16, start + 26, "2:153-154"),
+            ),
+        )
+        val brollRender = checkNotNull(core.brollRender(clip, composition, id.clipmi.core.broll.BrollInput(plan, theme, coverage, quran)))
+        val broll = brollRender.full
+        val work = File(outDir, "broll").apply { deleteRecursively(); mkdirs() }
+        File(work, "fonts").mkdirs()
+        fonts.listFiles().orEmpty().forEach { it.copyTo(File(work, "fonts/${it.name}"), overwrite = true) }
+        File(work, "subs.ass").writeText(core.subtitleTrack(clip, composition, emptyList(), seconds, null))
+        File(work, "broll-full.ass").writeText(broll)
+        File(work, "broll-still.ass").writeText(brollRender.still)
+        File(work, "broll-top.ass").writeText(brollRender.top)
+
+        // Pratinjau: libass per frame (30 fps) selama klip.
+        val renderer = AssRenderer(540, 960, fonts, null).apply { load(broll) }
+        val bitmap = Bitmap.createBitmap(540, 960, Bitmap.Config.ARGB_8888)
+        val frameMs = (0 until (seconds * 30).toInt()).map { i ->
+            val t0 = System.nanoTime()
+            renderer.render(i * 1000L / 30, bitmap, clear = true, force = true)
+            (System.nanoTime() - t0) / 1e6
+        }
+        renderer.close()
+
+        val results = mutableMapOf<String, Any?>("theme" to theme, "coverage" to coverage, "clip_s" to seconds)
+        results["preview_avg_ms"] = "%.1f".format(java.util.Locale.ROOT, frameMs.average())
+        results["preview_p95_ms"] = "%.1f".format(java.util.Locale.ROOT, frameMs.sorted()[(frameMs.size * 0.95).toInt().coerceAtMost(frameMs.size - 1)])
+        results["preview_max_ms"] = "%.1f".format(java.util.Locale.ROOT, frameMs.maxOrNull() ?: 0.0)
+        // tanpa = tanpa B-roll; lengkap = libass per frame (broll.ass = ASS lengkap); dengan = frame diam di bagian diam.
+        // Varian ukur (param variants, dipisah koma): ass = hanya broll.ass versi frame diam tanpa graph frame diam;
+        // struktur = graph frame diam dengan semua ASS B-roll kosong.
+        val empty = brollRender.ass.lines().filterNot { it.startsWith("Dialogue:") }.joinToString("\n")
+        val variants = params["variants"]?.split(',')?.map { it.trim() } ?: listOf("tanpa", "lengkap", "dengan")
+        for (name in variants) {
+            val stills = if (name == "dengan" || name == "struktur") brollRender.stills else emptyList()
+            when (name) {
+                "lengkap" -> File(work, "broll.ass").writeText(broll)
+                "dengan", "ass" -> File(work, "broll.ass").writeText(brollRender.ass)
+                "struktur" -> File(work, "broll.ass").writeText(empty)
+            }
+            File(work, "broll-still.ass").writeText(if (name == "struktur") empty else brollRender.still)
+            File(work, "broll-top.ass").writeText(if (name == "struktur") empty else brollRender.top)
+            val output = File(work, "broll_$name.mp4").apply { delete() }
+            val filter = id.clipmi.core.render.RenderGraph.lgpl(id.clipmi.core.render.RenderGraph.filter(composition, broll = name != "tanpa", stills = stills))
+            File(work, "graph_$name.txt").writeText(filter)
+            val args = listOf(
+                "-hide_banner", "-nostats", "-loglevel", "error", "-progress", "pipe:1", "-y",
+                "-ss", start.toString(), "-t", seconds.toString(), "-i", input.absolutePath,
+                "-filter_complex", filter, "-map", "[v]", "-map", "0:a:0?",
+                "-c:v", "h264_mediacodec", "-ndk_codec", "1", "-b:v", VIDEO_BITRATE.toString(), "-pix_fmt", "nv12",
+                "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", output.name,
+            )
+            val ms = runFfmpeg(args, seconds, workDir = work)
+            results["render_${name}_ms"] = ms
+            results["render_${name}_x"] = "%.2f".format(java.util.Locale.ROOT, seconds * 1000 / ms)
+        }
+        results["ok"] = true
+        log.result("broll", results)
+    }
+
     suspend fun audioOnly(params: Map<String, String>) {
         val job = job(params)
         val output = File(outDir, "audio_clean.m4a")

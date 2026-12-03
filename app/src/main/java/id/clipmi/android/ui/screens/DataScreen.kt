@@ -297,6 +297,7 @@ fun DataScreen(container: AppContainer, onBack: () -> Unit) {
                 Text("Kamus koreksi: ${preview.correctionsNew} baru, ${preview.correctionsUpdated} diperbarui", style = MaterialTheme.typography.bodyMedium, color = c.text)
                 if (preview.bumpers > 0) Text("Galeri intro & outro: ${preview.bumpers} video", style = MaterialTheme.typography.bodyMedium, color = c.text)
                 Text("Template prompt: " + if (preview.prompt) "diganti dengan versi paket" else "tidak berubah", style = MaterialTheme.typography.bodyMedium, color = c.text)
+                parsed.broll?.let { b -> Text("B-roll: " + brollSummary(b), style = MaterialTheme.typography.bodyMedium, color = c.text) }
                 if (preview.skipped > 0) Text("${preview.skipped} entri tidak valid akan dilewati", style = MaterialTheme.typography.bodyMedium, color = c.warn)
             }
             PrimaryButton("Terapkan", modifier = Modifier.fillMaxWidth(), onClick = {
@@ -320,4 +321,11 @@ private fun Legend(color: Color, label: String, value: String) {
         Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(color))
         Text("$label $value", style = MaterialTheme.typography.labelMedium, color = ClipMi.colors.textBody)
     }
+}
+
+/** "menyala · Gelap · Penuh layar" untuk baris pratinjau paket. */
+internal fun brollSummary(b: id.clipmi.core.settings.PackBroll): String {
+    val theme = id.clipmi.core.broll.BrollSettings.THEME_LABELS.firstOrNull { it.first == b.theme }?.second ?: b.theme
+    val coverage = id.clipmi.core.broll.BrollSettings.COVERAGE_LABELS.firstOrNull { it.first == b.coverage }?.second ?: b.coverage
+    return (if (b.enabled) "menyala" else "mati") + " · $theme · $coverage"
 }

@@ -365,6 +365,7 @@ internal actual fun AssOverlay(state: EditorState, composition: Composition, pre
     if (!DesktopNative.available) return
     val engine = state.engine as? DesktopMediaEngine ?: return
     val fixedHook by rememberUpdatedState(hookTime)
+    var brollImage by remember { mutableStateOf<ImageBitmap?>(null) }
     var subsImage by remember { mutableStateOf<ImageBitmap?>(null) }
     var hookImage by remember { mutableStateOf<ImageBitmap?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -377,11 +378,16 @@ internal actual fun AssOverlay(state: EditorState, composition: Composition, pre
         LaunchedEffect(tracks, width, height) {
             withContext(Dispatchers.Default) {
                 val fonts = engine.assFontsDir()
+                // B-roll di bawah subtitle dan hook (urutan sama dengan render).
+                val broll = tracks.broll?.let { DesktopNative.assCreate(width, height, fonts) }
+                if (broll != null) DesktopNative.assLoad(broll, tracks.broll!!.encodeToByteArray())
+                if (broll == null) brollImage = null
                 val subs = DesktopNative.assCreate(width, height, fonts)
                 val hook = tracks.hook?.let { DesktopNative.assCreate(width, height, fonts) }
                 DesktopNative.assLoad(subs, tracks.subs.encodeToByteArray())
                 if (hook != null) DesktopNative.assLoad(hook, tracks.hook!!.encodeToByteArray())
                 val subsPixels = ByteArray(width * height * 4)
+                val brollPixels = ByteArray(if (broll != null) width * height * 4 else 0)
                 val hookPixels = ByteArray(width * height * 4)
                 val info = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.PREMUL)
                 val spec = state.spec()
@@ -397,6 +403,9 @@ internal actual fun AssOverlay(state: EditorState, composition: Composition, pre
                         if ((ms to hookMs) != last) {
                             val first = last.first == Long.MIN_VALUE
                             last = ms to hookMs
+                            if (broll != null && (DesktopNative.assRender(broll, ms, brollPixels, width, height, true) > 0 || first)) {
+                                brollImage = SkiaImage.makeRaster(info, brollPixels, width * 4).toComposeImageBitmap()
+                            }
                             if (DesktopNative.assRender(subs, ms, subsPixels, width, height, true) > 0 || first) {
                                 subsImage = SkiaImage.makeRaster(info, subsPixels, width * 4).toComposeImageBitmap()
                             }
@@ -408,6 +417,7 @@ internal actual fun AssOverlay(state: EditorState, composition: Composition, pre
                     }
                 } finally {
                     DesktopNative.assDestroy(subs)
+                    if (broll != null) DesktopNative.assDestroy(broll)
                     if (hook != null) DesktopNative.assDestroy(hook)
                 }
             }
@@ -415,6 +425,7 @@ internal actual fun AssOverlay(state: EditorState, composition: Composition, pre
 
         Canvas(Modifier.fillMaxSize()) {
             val target = IntSize(size.width.roundToInt(), size.height.roundToInt())
+            brollImage?.let { drawImage(it, dstSize = target) }
             subsImage?.let { drawImage(it, dstSize = target) }
             hookImage?.let { drawImage(it, dstSize = target) }
         }

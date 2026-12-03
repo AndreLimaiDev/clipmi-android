@@ -21,3 +21,7 @@ Deno (MIT) https://github.com/denoland/deno
 
 Runtime Java (OpenJDK, GPL 2 dengan Classpath Exception), Compose Multiplatform dan Skia (Apache 2.0 / BSD),
 Kotlin dan kotlinx (Apache 2.0), AndroidX Room dan SQLite (Apache 2.0 / domain publik).
+
+Teks Al-Qur'an Tanzil (Uthmani 1.1), Copyright (C) 2007-2026 Tanzil Project, Creative Commons Attribution 3.0
+  (folder quran, berkas tidak diubah). Terjemahan Bahasa Indonesia Kementerian Agama RI lewat Tanzil.net
+  (nonkomersial). https://tanzil.net

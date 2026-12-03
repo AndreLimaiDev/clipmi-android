@@ -26,6 +26,11 @@ fun openDatabase(directory: String): AppDatabase =
                     MIGRATION_11_12_SQL.forEach { connection.execSQL(it) }
                 }
             },
+            object : Migration(12, 13) {
+                override fun migrate(connection: SQLiteConnection) {
+                    MIGRATION_12_13_SQL.forEach { connection.execSQL(it) }
+                }
+            },
         )
         .addCallback(
             object : RoomDatabase.Callback() {

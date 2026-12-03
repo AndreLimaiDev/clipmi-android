@@ -67,3 +67,5 @@ actual fun videoEncoders(): List<List<String>> {
         )
     }
 }
+
+actual val ffmpegHasXstack: Boolean = true

@@ -14,7 +14,7 @@ mkdir -p "$FF_OUT"
 FILTERS=(
     # video
     scale crop overlay boxblur split setsar setdar format colorchannelmixer ass subtitles pad null copy fps
-    geq drawbox drawtext tile select loop setpts trim concat xfade color nullsrc alphamerge fade tpad
+    geq drawbox drawtext tile select loop setpts trim concat xfade color nullsrc alphamerge fade tpad xstack
     hflip vflip transpose unsharp gblur avgblur
     # audio
     anull acopy highpass afftdn loudnorm aresample aformat atrim asetpts aselect anullsrc amix afade acrossfade

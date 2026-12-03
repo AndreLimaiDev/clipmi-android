@@ -280,6 +280,21 @@ fun SettingsRow(
     }
 }
 
+/** Baris pilihan di dalam grup pengaturan: judul di kiri, pil pilihan ([options] = nilai ke label) di kanan. */
+@Composable
+fun ChoiceRow(title: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = ClipMi.colors.text, modifier = Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEach { (value, label) -> FilterPill(label, value == selected, { onSelect(value) }, height = 32.dp) }
+        }
+    }
+}
+
 /** Baris dengan sakelar; seluruh baris bisa diketuk. */
 @Composable
 fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {

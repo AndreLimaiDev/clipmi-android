@@ -121,7 +121,7 @@ class BrollPrototypeRender {
      * Lebar teks dengan AWT, ukuran huruf ASS dikali unitsPerEm/(winAscent+winDescent) seperti libass (sama dengan
      * pengukur aplikasi Android).
      */
-    private class AwtMeasurer(private val dir: File, private val extra: Map<String, File> = emptyMap()) : TextMeasurer {
+    internal class AwtMeasurer(private val dir: File, private val extra: Map<String, File> = emptyMap()) : TextMeasurer {
         private val fonts = HashMap<String, Pair<Font, Double>>()
         private val context = FontRenderContext(null, true, true)
 

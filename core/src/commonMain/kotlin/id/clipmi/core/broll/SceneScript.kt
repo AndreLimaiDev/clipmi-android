@@ -62,6 +62,9 @@ data class Scene(
         const val COMPARE = "compare"
         const val KINETIC = "kinetic"
 
+        /** Kartu ayat dari data Tanzil terverifikasi ([BrollSchedule]); tampilannya sama dengan [QUOTE]. */
+        const val AYAH = "ayah"
+
         /** Adegan yang elemennya muncul per item (tiap item punya kata pemicu). */
         val ITEM_TYPES = setOf(CARDS, QUOTE, COMPARE, KINETIC)
     }

@@ -28,7 +28,7 @@ Aplikasi Android berdiri sendiri untuk clipping kajian/ceramah menjadi klip vert
   - HP uji: Xiaomi Mi 8 Lite (Android 10/MIUI). MIUI butuh "Install via USB" di Opsi pengembang; bila `adb install` ditolak (`INSTALL_FAILED_USER_RESTRICTED`), pengguna mengetuk Install di HP.
   - Dari Git Bash, path HP (`/sdcard/...`) diubah MSYS menjadi path Windows: pakai `MSYS_NO_PATHCONV=1` untuk perintah adb.
 - Library native (libass dkk., FFmpeg, QuickJS-ng) dibangun dengan `native/build-native.sh` di MSYS2 (`D:\dev\msys64`), hasilnya di `native/out/` (tidak di-commit); harus ada sebelum `assembleDebug`. Lihat `native/README.md`.
-- Uji Fase 0 (Pengaturan → Uji Fase 0) bisa dipicu dari PC: `adb shell am start -S -n id.clipmi.android/.MainActivity --es lab <device|ytdlp|ytdlp_update|ass|render_media3|render_ffmpeg|audio_ffmpeg> [--es kunci nilai]`; log dan hasil di `/sdcard/Android/data/id.clipmi.android/files/lab/`. Hasil dan keputusan Fase 0: `docs/fase0-hasil.md`.
+- Uji Fase 0 (Pengaturan → Uji Fase 0) bisa dipicu dari PC: `adb shell am start -S -n id.clipmi.android/.MainActivity --es lab <device|ytdlp|ytdlp_update|ass|render_media3|render_ffmpeg|audio_ffmpeg|broll> [--es kunci nilai]`; log dan hasil di `/sdcard/Android/data/id.clipmi.android/files/lab/`. Hasil dan keputusan Fase 0: `docs/fase0-hasil.md`.
 
 ## Aturan kerja
 - Commit hanya bila pengguna meminta; push hanya dengan "Commit & push" (atau yang setara). Pesan commit berbahasa Indonesia dan diakhiri `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.

@@ -1,5 +1,6 @@
 package id.clipmi.core.broll
 
+import id.clipmi.core.php.Php
 import id.clipmi.core.render.AssWriter
 import id.clipmi.core.render.CaptionStyle
 import id.clipmi.core.render.Composition
@@ -27,13 +28,19 @@ data class BrollTheme(
     val pattern: String = GRID,
     /** Lapisan gelap transparan untuk adegan kata kinetik (video tetap terlihat di belakangnya). */
     val scrim: String = "#0C0E12",
-    val arabicFont: String = "Amiri",
+    val arabicFont: String = ARABIC_FONT,
     val serifFont: String = "Instrument Serif",
     val displayFont: String = "Anton",
 ) {
     companion object {
         const val GRID = "grid"
         const val STARS = "stars"
+
+        /** Font teks Arab (OFL, khusus rasm Utsmani), dibundel di `assets/fonts/AmiriQuran.ttf`. */
+        const val ARABIC_FONT = "Amiri Quran"
+
+        /** Tema dari nama pengaturan ([BrollSettings.LIGHT]/[BrollSettings.DARK]). */
+        fun of(name: String, style: CaptionStyle): BrollTheme = if (name == BrollSettings.DARK) dark(style) else from(style)
 
         fun from(style: CaptionStyle): BrollTheme {
             val accent = style.highlightColor ?: "#E5322D"
@@ -42,7 +49,7 @@ data class BrollTheme(
         }
 
         /** Tema gelap: latar hitam kebiruan berpola bintang delapan, kartu abu tua bergaris tepi. */
-        fun dark(style: CaptionStyle, arabicFont: String = "Amiri"): BrollTheme {
+        fun dark(style: CaptionStyle, arabicFont: String = ARABIC_FONT): BrollTheme {
             val accent = style.highlightColor ?: "#E5322D"
             val font = style.fontFamily ?: Fonts.DEFAULT
             val card = "#1A1E26"
@@ -133,21 +140,146 @@ class BrollAss(
     private val theme: BrollTheme = BrollTheme(),
     private val measurer: TextMeasurer = TextMeasurer { _, _, _ -> 0.0 },
 ) {
-    private val events = mutableListOf<String>()
+    private val events = mutableListOf<BrollEvent>()
     private val u = stage.unit
 
+    /**
+     * Adegan yang sedang ditulis boleh dibekukan menjadi frame diam saat render: sejak detik ini panggungnya tertutup
+     * buram penuh oleh lapisan yang diam (latar dan kartu) sampai lapisan [coverTop]. Null bila tidak boleh.
+     */
+    private var coverFrom: Double? = null
+    private var coverTop = 0
+
+    /** Event satu adegan: indeks [from] sampai sebelum [to] di [events]. */
+    private class Span(val from: Int, val to: Int, val coverFrom: Double?, val coverTop: Int)
+
+    /** ASS lengkap (pratinjau, dan render tanpa frame diam). */
     fun build(scenes: List<TimedScene>): String {
+        generate(scenes)
+        return document(events)
+    }
+
+    /**
+     * ASS untuk render: bagian diam tiap adegan yang buram penuh diganti frame diam ([BrollStill]); pinggir panggung di
+     * luar potongan frame (sudut membulat, sisa piksel ganjil) tetap digambar libass.
+     */
+    fun buildRender(scenes: List<TimedScene>): BrollRender {
+        val spans = generate(scenes)
+        val full = document(events)
+        val cut = mutableListOf<BrollEvent>()
+        val top = mutableListOf<BrollEvent>()
+        val still = mutableListOf<BrollEvent>()
+        val stills = mutableListOf<BrollStill>()
+        for (span in spans) {
+            val own = events.subList(span.from, span.to).toList()
+            val window = span.coverFrom?.let { stillWindow(own, MIN_STILL_MS) }
+            if (window == null) {
+                cut += own
+                continue
+            }
+            val (startMs, endMs) = window
+            val (pieces, rest) = stillPieces()
+            // Sebelum diam penuh: lapisan bawah (latar, bayangan, kartu) sudah diam selagi teks di atasnya masih
+            // tersapu masuk. Lapisan bawah itu ikut frame diam; event yang melintasi bagian itu selain lapisan bawah
+            // (teks yang bergerak, dkk.) pindah utuh ke `broll-top.ass`, yang digambar di atas potongan.
+            val coverMs = Php.roundInt(span.coverFrom!! * 100) * 10
+            val partial = partialWindow(own, coverMs, span.coverTop, startMs, MIN_STILL_MS)?.let { (partialMs, frozen) ->
+                val above = own.indices.filter { it !in frozen && own[it].startMs < startMs && own[it].endMs > partialMs }
+                // Urutan lapisan tetap sama hanya bila event lain yang sezaman dengan event atas ada di bawahnya.
+                val lowest = above.minOf { own[it].layer }
+                val from = above.minOf { own[it].startMs }
+                val clash = own.indices.any { it !in above && own[it].layer >= lowest && own[it].startMs < startMs && own[it].endMs > from }
+                if (clash) null else Triple(partialMs, frozen, above)
+            }
+            val staying = if (partial == null) own else {
+                val (partialMs, frozen, above) = partial
+                still += settledWithin(frozen.map { own[it] }, partialMs, startMs)
+                stills += BrollStill(partialMs / 1000.0, startMs / 1000.0, pieces, partial = true)
+                own.flatMapIndexed { i, e ->
+                    when (i) {
+                        in frozen -> cutForStill(listOf(e), partialMs, startMs)
+                        in above -> cutForStill(listOf(e), startMs, endMs).partition { it.startMs < startMs }.let { (before, after) -> top += before; after }
+                        else -> listOf(e)
+                    }
+                }
+            }
+            cut += cutForStill(staying, startMs, endMs)
+            still += settledWithin(own, startMs, endMs)
+            stills += BrollStill(startMs / 1000.0, endMs / 1000.0, pieces)
+            // Sudut membulat dan pinggir di luar potongan tetap libass (di bawah potongan) selama semua bagian diam.
+            val before = events.size
+            val restFrom = (partial?.first ?: startMs) / 1000.0
+            if (rest.isNotEmpty()) backdropLayers(restFrom, endMs / 1000.0, rest, fadeIn = false, fadeOut = false, crop = true)
+            cut += events.subList(before, events.size)
+        }
+        if (stills.isEmpty()) return BrollRender(full, full, document(emptyList()), document(emptyList()), stills)
+        return BrollRender(full, document(cut), document(still), document(top), stills)
+    }
+
+    /**
+     * Potongan frame diam (koordinat layar, genap untuk YUV 4:2:0): kolom tengah setinggi panggung dan dua kolom
+     * samping di antara sudut membulat. Kedua: sisa panggung (koordinat panggung) yang tetap digambar libass.
+     * Potongan mundur [EDGE] px dari tepi panggung: piksel tepi latar tidak buram penuh (video tembus sedikit), jadi
+     * tidak boleh ikut dibekukan.
+     */
+    private fun stillPieces(): Pair<List<Rect>, List<Box>> {
+        val a = stage.area
+        fun up(v: Int) = v + v.mod(2)
+        fun down(v: Int) = v - v.mod(2)
+        val x0 = up(a.x) + EDGE
+        val y0 = up(a.y) + EDGE
+        val x1 = down(a.x + a.width) - EDGE
+        val y1 = down(a.y + a.height) - EDGE
+        val r = up(stage.radius)
+        val pieces = if (r == 0) {
+            listOf(Rect(x0, y0, x1 - x0, y1 - y0))
+        } else {
+            listOf(
+                Rect(x0 + r, y0, x1 - x0 - 2 * r, y1 - y0),
+                Rect(x0, y0 + r, r, y1 - y0 - 2 * r),
+                Rect(x1 - r, y0 + r, r, y1 - y0 - 2 * r),
+            )
+        }.filter { it.width > 0 && it.height > 0 }
+        // Sisa dalam koordinat panggung: pinggir ganjil dan keempat sudut.
+        val w = a.width.toDouble()
+        val h = a.height.toDouble()
+        val lx = (x0 - a.x).toDouble()
+        val ty = (y0 - a.y).toDouble()
+        val rx = (x1 - a.x).toDouble()
+        val by = (y1 - a.y).toDouble()
+        val rest = mutableListOf(
+            Box(0.0, 0.0, w, ty), Box(0.0, by, w, h), Box(0.0, ty, lx, by), Box(rx, ty, w, by),
+        )
+        if (r > 0) {
+            rest += listOf(
+                Box(lx, ty, lx + r, ty + r), Box(rx - r, ty, rx, ty + r),
+                Box(lx, by - r, lx + r, by), Box(rx - r, by - r, rx, by),
+            )
+        }
+        return pieces to rest.filter { it.x1 > it.x0 && it.y1 > it.y0 }
+    }
+
+    private fun generate(scenes: List<TimedScene>): List<Span> {
         events.clear()
+        val spans = mutableListOf<Span>()
         for (scene in scenes) {
+            val from = events.size
+            coverFrom = null
+            coverTop = 0
             when (scene.scene.type) {
                 Scene.CARDS -> cards(scene)
                 Scene.NUMBER -> number(scene)
                 Scene.PILL -> pill(scene)
-                Scene.QUOTE -> quote(scene)
+                Scene.QUOTE, Scene.AYAH -> quote(scene)
                 Scene.COMPARE -> compare(scene)
                 Scene.KINETIC -> kinetic(scene)
             }
+            spans += Span(from, events.size, coverFrom, coverTop)
         }
+        return spans
+    }
+
+    private fun document(list: List<BrollEvent>): String {
         val bold = if (theme.bold) -1 else 0
         val header = listOf(
             "[Script Info]",
@@ -164,59 +296,163 @@ class BrollAss(
             "[Events]",
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         )
-        return (header + events).joinToString("\n") + "\n"
+        return (header + list.map { "Dialogue: ${it.layer},${AssWriter.time(maxOf(0.0, it.start))},${AssWriter.time(it.end)},B,,0,0,0,,${it.text}" })
+            .joinToString("\n") + "\n"
     }
 
     // ---------------------------------------------------------------- latar
 
-    /** Latar terang berkisi selama adegan, menutupi panggung (penuh layar atau area video bersudut membulat). */
-    private fun backdrop(start: Double, end: Double) {
+    /**
+     * Latar terang berkisi selama adegan, menutupi panggung (penuh layar atau area video bersudut membulat).
+     *
+     * [hole] = bagian panggung (koordinat layar) yang tertutup kartu buram di atasnya setelah kartu selesai muncul.
+     * Biaya render libass/FFmpeg sebanding dengan luas gambar yang ditimpa setiap frame, dan di HP lapisan selebar layar
+     * yang tertutup kartu tetap mahal (uji Lab 2 Des 2026: +64% waktu render). Jadi adegan dibagi tiga fase: selama
+     * memudar masuk dan keluar latar digambar utuh (kartu masih tembus pandang), di antaranya hanya empat pita di
+     * sekeliling lubang. Hasilnya sama persis dengan latar utuh.
+     */
+    private fun backdrop(start: Double, end: Double, hole: Box? = null) {
         val a = stage.area
+        val whole = listOf(Box(0.0, 0.0, a.width.toDouble(), a.height.toDouble()))
+        val bands = hole?.let { bands(it) }
+        if (bands == null || !steady(start, end)) {
+            backdropLayers(start, end, whole, fadeIn = true, fadeOut = true, crop = false)
+            return
+        }
+        backdropLayers(start, start + FADE_IN, whole, fadeIn = true, fadeOut = false, crop = false)
+        backdropLayers(start + FADE_IN, end - FADE_OUT, bands, fadeIn = false, fadeOut = false, crop = true)
+        backdropLayers(end - FADE_OUT, end, whole, fadeIn = false, fadeOut = true, crop = false)
+    }
+
+    /** Pita panggung (koordinat panggung) di luar [hole] (koordinat layar): atas, bawah, kiri, kanan. */
+    private fun bands(hole: Box): List<Box>? {
+        val a = stage.area
+        val w = a.width.toDouble()
+        val h = a.height.toDouble()
+        val it = Box(hole.x0 - a.x, hole.y0 - a.y, hole.x1 - a.x, hole.y1 - a.y)
+        if (it.x1 <= it.x0 || it.y1 <= it.y0) return null
+        return listOf(Box(0.0, 0.0, w, it.y0), Box(0.0, it.y1, w, h), Box(0.0, it.y0, it.x0, it.y1), Box(it.x1, it.y0, w, it.y1))
+            .filter { b -> b.x1 > b.x0 && b.y1 > b.y0 }
+    }
+
+    /** Adegan cukup panjang untuk fase tengah (setelah semua lapisan selesai memudar masuk, sebelum memudar keluar). */
+    private fun steady(start: Double, end: Double) = end - start > FADE_IN + FADE_OUT + 0.1
+
+    /**
+     * Lapisan latar di [parts] (koordinat panggung). [crop] = bagian-bagian itu potongan panggung: isi dan cahaya dipotong
+     * dengan \clip persegi (memperkecil gambar). Pudar masuk/keluar hanya bila diminta.
+     */
+    private fun backdropLayers(start: Double, end: Double, areas: List<Box>, fadeIn: Boolean, fadeOut: Boolean, crop: Boolean) {
+        val a = stage.area
+        // Bagian potongan yang tidak menyentuh sudut membulat panggung cukup dipotong \clip persegi bagian itu: di sisi
+        // lurus \clip vektor panggung sama dengan persegi (koordinat bulat), sedangkan \clip vektor dibayar ulang setiap
+        // frame seluas gambar event (pita tepi frame diam membentang sepanjang panggung). Potongan dibelah di batas kotak
+        // sudut, jadi hanya kotak kecil di sudut yang memakai \clip vektor.
+        val radius = stage.radius.toDouble()
+        val w = a.width.toDouble()
+        val h = a.height.toDouble()
+        val corners = if (radius > 0) {
+            listOf(Box(0.0, 0.0, radius, radius), Box(w - radius, 0.0, w, radius), Box(0.0, h - radius, radius, h), Box(w - radius, h - radius, w, h))
+        } else {
+            emptyList()
+        }
+        val parts = if (crop && radius > 0) areas.flatMap { it.split(listOf(radius, w - radius), listOf(radius, h - radius)) } else areas
+        fun flat(b: Box) = crop && corners.none { b.touches(it.x0, it.y0, it.x1, it.y1) }
+        fun fad(inMs: Int) = if (fadeIn || fadeOut) "\\fad(${if (fadeIn) inMs else 0},${if (fadeOut) 220 else 0})" else ""
+        fun rect(b: Box) = "\\clip(${(a.x + b.x0).roundToInt()},${(a.y + b.y0).roundToInt()},${(a.x + b.x1).roundToInt()},${(a.y + b.y1).roundToInt()})"
         val shape = AssPath().roundRect(0.0, 0.0, a.width.toDouble(), a.height.toDouble(), stage.radius.toDouble())
-        add(0, start, end, "{\\an7\\pos(${a.x},${a.y})\\bord0\\shad0\\1c${c(theme.background)}\\fad(220,220)\\p${AssPath.LEVEL}}${shape.ass()}")
+
+        val fill = "{\\an7\\pos(${a.x},${a.y})\\bord0\\shad0\\1c${c(theme.background)}"
+        val drawing = "\\p${AssPath.LEVEL}}${shape.ass()}"
+        if (crop) for (b in parts) add(0, start, end, "$fill${rect(b)}${fad(220)}$drawing")
+        else add(0, start, end, "$fill${fad(220)}$drawing")
 
         val clip = if (stage.radius > 0) "\\clip(${shape.ass(1.0, a.x.toDouble(), a.y.toDouble()).let { "${AssPath.LEVEL},$it" }})" else ""
+        fun partClip(b: Box) = if (flat(b)) rect(b) else clip
         if (theme.pattern == BrollTheme.STARS) {
             // Bintang delapan bergaris tipis (isi transparan, hanya garis tepi), selang-seling dengan bintang kecil.
+            // Bintang yang menyentuh bagian bersudut membulat masuk bagian pertama itu (\clip vektor, boleh meluber ke
+            // bagian lain); selain itu masuk setiap bagian datar yang disentuhnya, masing-masing dipotong persegi bagiannya
+            // (tiap piksel tetap digambar sekali). Bintang di luar semua bagian dilewati.
             val step = 168 * u
-            val stars = AssPath()
+            val stroke = maxOf(1.2, 1.8 * u)
+            val margin = if (crop) stroke + 1 else 0.0
+            val paths = parts.map { AssPath() }
+            val used = BooleanArray(parts.size)
+            fun star(x: Double, y: Double, r: Double) {
+                val reach = r + margin
+                val touched = parts.indices.filter { parts[it].touches(x - reach, y - reach, x + reach, y + reach) }
+                if (touched.isEmpty()) return
+                val round = touched.firstOrNull { !flat(parts[it]) }
+                for (i in if (round != null) listOf(round) else touched) {
+                    paths[i].rub(x, y, r)
+                    used[i] = true
+                }
+            }
             var row = 0
             var y = (a.height / 2.0) % step - step
             while (y < a.height + step) {
                 var x = (a.width / 2.0) % step - step + if (row % 2 == 1) step / 2 else 0.0
                 while (x < a.width + step) {
-                    stars.rub(x, y, 50 * u)
-                    stars.rub(x + step / 2, y, 12 * u)
+                    star(x, y, 50 * u)
+                    star(x + step / 2, y, 12 * u)
                     x += step
                 }
                 y += step / 2
                 row++
             }
             // Pola boleh mulai di koordinat negatif: dengan \an7 libass memakai titik asal gambar apa adanya.
-            add(1, start, end, "{\\an7\\pos(${a.x},${a.y})\\bord${fmt(maxOf(1.2, 1.8 * u))}\\shad0\\1a&HFF&\\3c${c(theme.grid)}$clip\\fad(320,220)\\p${AssPath.LEVEL}}${stars.ass()}")
-            // Cahaya lembut beraksen di belakang isi.
+            paths.forEachIndexed { i, stars ->
+                if (used[i]) add(1, start, end, "{\\an7\\pos(${a.x},${a.y})\\bord${fmt(stroke)}\\shad0\\1a&HFF&\\3c${c(theme.grid)}${partClip(parts[i])}${fad(320)}\\p${AssPath.LEVEL}}${stars.ass()}")
+            }
+            // Cahaya lembut beraksen di belakang isi. Potongan: \clip persegi per bagian (memperkecil gambar); cahaya sudah
+            // nyaris nol di sudut membulat panggung, jadi \clip vektor tidak diperlukan.
             val glow = 520 * u
-            add(1, start, end, "{\\an5\\pos(${stage.content.x + stage.content.width / 2},${stage.content.y + stage.content.height / 2})\\bord0\\shad0" +
-                "\\1c${c(theme.accent)}\\1a&HEC&\\blur${(90 * u).roundToInt()}$clip\\fad(500,220)\\p${AssPath.LEVEL}}${AssPath().circle(glow, glow, glow).ass()}")
+            val center = "\\an5\\pos(${stage.content.x + stage.content.width / 2},${stage.content.y + stage.content.height / 2})"
+            val body = "\\bord0\\shad0\\1c${c(theme.accent)}\\1a&HEC&\\blur${(90 * u).roundToInt()}"
+            val circle = AssPath().circle(glow, glow, glow).ass()
+            if (crop) for (b in parts) add(1, start, end, "{$center$body${rect(b)}${fad(500)}\\p${AssPath.LEVEL}}$circle")
+            else add(1, start, end, "{$center$body$clip${fad(500)}\\p${AssPath.LEVEL}}$circle")
             return
         }
 
-        // Garis kisi tipis, rata tengah terhadap panggung; dipotong ke bentuk panggung dengan \clip vektor.
+        // Garis kisi tipis, rata tengah terhadap panggung; dipotong ke bentuk panggung dengan \clip vektor. Tiap bagian
+        // mendapat potongan garis di dalamnya saja.
         val step = 72 * u
         val line = maxOf(1.5, 2 * u)
-        val grid = AssPath()
-        val offsetX = (a.width / 2.0) % step
-        val offsetY = (a.height / 2.0) % step
-        var x = offsetX
-        while (x < a.width) { grid.rect(x - line / 2, 0.0, line, a.height.toDouble()); x += step }
-        var y = offsetY
-        while (y < a.height) { grid.rect(0.0, y - line / 2, a.width.toDouble(), line); y += step }
-        add(1, start, end, "{\\an7\\pos(${a.x},${a.y})\\bord0\\shad0\\1c${c(theme.grid)}$clip\\fad(320,220)\\p${AssPath.LEVEL}}${grid.ass()}")
+        for (b in parts) {
+            val grid = AssPath()
+            var x = (a.width / 2.0) % step
+            while (x < a.width) {
+                if (x + line / 2 > b.x0 && x - line / 2 < b.x1) grid.rect(x - line / 2, b.y0, line, b.y1 - b.y0)
+                x += step
+            }
+            var y = (a.height / 2.0) % step
+            while (y < a.height) {
+                if (y + line / 2 > b.y0 && y - line / 2 < b.y1) grid.rect(b.x0, y - line / 2, b.x1 - b.x0, line)
+                y += step
+            }
+            add(1, start, end, "{\\an7\\pos(${a.x},${a.y})\\bord0\\shad0\\1c${c(theme.grid)}${partClip(b)}${fad(320)}\\p${AssPath.LEVEL}}${grid.ass()}")
+        }
+    }
+
+    /** Kotak (x0, y0)–(x1, y1). */
+    private data class Box(val x0: Double, val y0: Double, val x1: Double, val y1: Double) {
+        fun touches(left: Double, top: Double, right: Double, bottom: Double) = right > x0 && left < x1 && bottom > y0 && top < y1
+
+        /** Kotak ini dibelah di garis tegak [xs] dan garis datar [ys] yang memotongnya. */
+        fun split(xs: List<Double>, ys: List<Double>): List<Box> {
+            val cx = listOf(x0) + xs.filter { it > x0 && it < x1 }.sorted() + x1
+            val cy = listOf(y0) + ys.filter { it > y0 && it < y1 }.sorted() + y1
+            return cy.zipWithNext().flatMap { (top, bottom) -> cx.zipWithNext().map { (left, right) -> Box(left, top, right, bottom) } }
+        }
     }
 
     /** Isi kartu: warna kartu, ditambah garis tepi tipis bila tema memintanya. */
     private fun surface(): String =
-        (theme.stroke?.let { "\\bord${fmt(maxOf(1.5, 2.5 * u))}\\3c${c(it)}" } ?: "\\bord0") + "\\shad0\\1c${c(theme.card)}"
+        (theme.stroke?.let { "\\bord${strokeWidth()}\\3c${c(it)}" } ?: "\\bord0") + "\\shad0\\1c${c(theme.card)}"
+
+    private fun strokeWidth() = fmt(maxOf(1.5, 2.5 * u))
 
     /** Bayangan lembut di bawah kartu; di tema gelap lebih pekat supaya tetap terasa. */
     private fun shadowAlpha(): String = if (theme.stroke != null) "&H70&" else "&HD8&"
@@ -401,13 +637,18 @@ class BrollAss(
         val box = stage.content
         val start = scene.start
         val end = scene.end
-        backdrop(start, end)
 
         val cx = box.x + box.width / 2
         val width = box.width.toDouble()
         val pad = 64 * u
         val inner = width - 2 * pad
 
+        // Kartu ayat: Amiri Quran tampak kecil untuk ukurannya (batas win font tinggi untuk harakat bertumpuk), jadi
+        // ukurannya dibesarkan dan jarak barisnya dirapatkan; terjemahan (sering panjang) sedikit lebih kecil.
+        val ayah = scene.scene.type == Scene.AYAH
+        val arabicBase = if (ayah) 132 else 88
+        val transBase = if (ayah) 46 else 56
+        val arabicLeading = if (ayah) 0.98 else 1.5
         // Ukuran diperkecil bertahap sampai seluruh kartu muat di kotak isi.
         var scale = 1.0
         var arabicSize: Int
@@ -416,23 +657,51 @@ class BrollAss(
         var transLines: List<Pair<Int, String>>
         var height: Double
         while (true) {
-            arabicSize = (88 * u * scale).roundToInt()
-            transSize = (56 * u * scale).roundToInt()
-            arabicLines = balancedWrap(theme.arabicFont, arabicSize, arabic, inner)
-            val size = transSize
-            transLines = scene.items.flatMapIndexed { i, t -> wrap(theme.serifFont, size, t.item.text, inner).map { i to it } }
-            height = pad + 46 * u + 30 * u + arabicLines.size * arabicSize * 1.5 + 28 * u + 4 * u + 34 * u +
+            arabicSize = (arabicBase * u * scale).roundToInt()
+            transSize = (transBase * u * scale).roundToInt()
+            val aSize = arabicSize
+            // Baris baru di teks Arab (basmalah) = paragraf sendiri.
+            arabicLines = arabic.split('\n').flatMap { balancedWrap(theme.arabicFont, aSize, it, inner) }
+            val tSize = transSize
+            transLines = scene.items.flatMapIndexed { i, t -> wrap(theme.serifFont, tSize, t.item.text, inner).map { i to it } }
+            height = pad + 46 * u + 30 * u + arabicLines.size * arabicSize * arabicLeading + 28 * u + 4 * u + 34 * u +
                 transLines.size * transSize * 1.25 + 30 * u + 34 * u + pad
             if (height <= box.height || scale < 0.6) break
             scale -= 0.06
         }
         val cy = box.y + box.height / 2
         val top = cy - height / 2
+        // Bagian kartu buram (tanpa sudut membulat) setelah selesai muncul: di fase tengah adegan, latar, bayangan, dan
+        // garis tepi di situ tidak digambar (lihat [backdrop]).
+        val radius = 44 * u
+        val inset = radius / 2
+        val hole = Box(cx - width / 2 + inset, top + inset, cx + width / 2 - inset, top + height - inset)
+        backdrop(start, end, hole)
+        // Latar dan kartu buram menutupi seluruh panggung sejak selesai muncul: bagian diam adegan boleh jadi frame diam.
+        coverFrom = if (steady(start, end)) start + FADE_IN else null
+        coverTop = 3
 
         val pop = "\\fscx90\\fscy90\\t(0,180,\\fscx101\\fscy101)\\t(180,280,\\fscx100\\fscy100)"
-        val card = AssPath().roundRect(0.0, 0.0, width, height, 44 * u).ass()
-        add(2, start, end, "{\\an5\\pos($cx,${(cy + 18 * u).roundToInt()})\\bord0\\shad0\\1c&H000000&\\1a${shadowAlpha()}\\blur${(22 * u).roundToInt()}$pop\\fad(140,220)\\p${AssPath.LEVEL}}$card")
-        add(3, start, end, "{\\an5\\pos($cx,$cy)${surface()}$pop\\fad(140,220)\\p${AssPath.LEVEL}}$card")
+        val card = "\\p${AssPath.LEVEL}}" + AssPath().roundRect(0.0, 0.0, width, height, radius).ass()
+        val shadow = "{\\an5\\pos($cx,${(cy + 18 * u).roundToInt()})\\bord0\\shad0\\1c&H000000&\\1a${shadowAlpha()}\\blur${(22 * u).roundToInt()}"
+        val surface = "{\\an5\\pos($cx,$cy)${surface()}"
+        if (!steady(start, end)) {
+            add(2, start, end, "$shadow$pop\\fad(140,220)$card")
+            add(3, start, end, "$surface$pop\\fad(140,220)$card")
+        } else {
+            val mid = start + FADE_IN
+            val out = end - FADE_OUT
+            add(2, start, mid, "$shadow$pop\\fad(140,0)$card")
+            add(3, start, mid, "$surface$pop\\fad(140,0)$card")
+            // Fase tengah: bayangan dilubangi \iclip; isi tanpa garis tepi, garis tepi (tema gelap) jadi cincin berisi
+            // transparan yang dilubangi \iclip. Dengan \bord pada isi, libass membuat gambar tepi seluas kartu lagi.
+            val iclip = "\\iclip(${hole.x0.roundToInt()},${hole.y0.roundToInt()},${hole.x1.roundToInt()},${hole.y1.roundToInt()})"
+            add(2, mid, out, "$shadow$iclip$card")
+            add(3, mid, out, "{\\an5\\pos($cx,$cy)\\bord0\\shad0\\1c${c(theme.card)}$card")
+            theme.stroke?.let { add(3, mid, out, "{\\an5\\pos($cx,$cy)\\bord${strokeWidth()}\\3c${c(it)}\\shad0\\1a&HFF&$iclip$card") }
+            add(2, out, end, "$shadow\\fad(0,220)$card")
+            add(3, out, end, "$surface\\fad(0,220)$card")
+        }
 
         // Ornamen bintang delapan berputar masuk.
         var y = top + pad + 23 * u
@@ -441,7 +710,7 @@ class BrollAss(
         y += 23 * u + 30 * u
 
         // Teks Arab: tiap baris tersapu dari kanan ke kiri, berurutan.
-        val arabicHeight = arabicSize * 1.5
+        val arabicHeight = arabicSize * arabicLeading
         arabicLines.forEachIndexed { i, line ->
             val ly = (y + arabicHeight * (i + 0.5)).roundToInt()
             val w = measureIn(theme.arabicFont, arabicSize, line)
@@ -452,7 +721,8 @@ class BrollAss(
             val clipBottom = (ly + arabicHeight * 0.6).roundToInt()
             add(5, start, end, "{\\an5\\pos($cx,$ly)\\fn${theme.arabicFont}\\b0\\fs$arabicSize\\1c${c(theme.ink)}" +
                 "\\clip(${right - 1},$clipTop,$right,$clipBottom)\\t($t0,${t0 + 700},\\clip($left,$clipTop,$right,$clipBottom))\\fad(0,220)}" +
-                AssWriter.escape(line))
+                // RLE…PDF: libass memakai arah dasar kiri-ke-kanan; tanpa ini kurung nomor ayat di ujung baris pindah ke kanan.
+                RLE + AssWriter.escape(line) + PDF)
         }
         y += arabicLines.size * arabicHeight + 28 * u
 
@@ -471,7 +741,8 @@ class BrollAss(
         val transHeight = transSize * 1.25
         transLines.forEachIndexed { i, (item, line) ->
             val ly = (y + transHeight * (i + 0.5)).roundToInt()
-            val at = scene.items[item].at
+            // Paling cepat setelah teks Arab selesai tersapu (kartu ayat: terjemahan utuh setelah Arab).
+            val at = maxOf(scene.items[item].at, start + (dividerAt + 150) / 1000.0)
             add(5, at, end, "{\\an5\\move($cx,${ly + (16 * u).roundToInt()},$cx,$ly,0,300)\\fn${theme.serifFont}\\b0\\i1\\fs$transSize" +
                 "\\1c${c(theme.ink)}\\alpha&HFF&\\t(0,240,\\alpha&H00&)\\fad(0,220)}" + AssWriter.escape(line))
         }
@@ -654,7 +925,7 @@ class BrollAss(
 
     private fun add(layer: Int, start: Double, end: Double, text: String) {
         if (end - start < 0.01) return
-        events += "Dialogue: $layer,${AssWriter.time(maxOf(0.0, start))},${AssWriter.time(end)},B,,0,0,0,,$text"
+        events += BrollEvent(layer, start, end, text)
     }
 
     /** Lebar teks; tanpa pengukur (0) ditaksir dari jumlah huruf. */
@@ -708,3 +979,19 @@ class BrollAss(
         }
     }
 }
+
+/** Penanda arah Unicode: mulai teks kanan-ke-kiri (U+202B) dan penutupnya (U+202C). */
+private const val RLE = "\u202B"
+private const val PDF = "\u202C"
+
+/** Fase masuk adegan berlubang (detik): lapisan terlama selesai memudar masuk (cahaya 500 ms, kartu muncul 280 ms). */
+private const val FADE_IN = 0.5
+
+/** Fase keluar (detik): semua lapisan memudar keluar 220 ms. */
+private const val FADE_OUT = 0.22
+
+/** Bagian diam terpendek yang layak dibekukan (ms); lebih singkat tidak sebanding dengan biaya frame diam. */
+private const val MIN_STILL_MS = 1000
+
+/** Jarak potongan frame diam dari tepi panggung (px, genap): piksel tepi latar tidak buram penuh. */
+private const val EDGE = 2

@@ -1,6 +1,7 @@
 package id.clipmi.android.ui.screens
 
 import id.clipmi.core.schedule.dayMonthTime
+import id.clipmi.core.broll.BrollSettings
 
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import id.clipmi.android.AppContainer
 import id.clipmi.android.BuildConfig
 import id.clipmi.android.domain.TranscriptionProvider
+import id.clipmi.android.ui.components.ChoiceRow
 import id.clipmi.android.ui.components.ClipMiCard
 import id.clipmi.android.ui.components.EmptyState
 import id.clipmi.android.ui.components.Field
@@ -98,6 +100,14 @@ fun SettingsScreen(
     var updating by remember { mutableStateOf(false) }
     var enhanceAudio by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { enhanceAudio = container.settings.enhanceAudio() }
+    var broll by remember { mutableStateOf(false) }
+    var brollTheme by remember { mutableStateOf(BrollSettings.DEFAULT_THEME) }
+    var brollCoverage by remember { mutableStateOf(BrollSettings.DEFAULT_COVERAGE) }
+    LaunchedEffect(Unit) {
+        broll = container.settings.broll()
+        brollTheme = container.settings.brollTheme()
+        brollCoverage = container.settings.brollCoverage()
+    }
     LaunchedEffect(Unit) { ytdlp = runCatching { container.ytDlp.version() }.getOrNull() }
     var hasYoutubeKey by remember { mutableStateOf(container.settings.hasYoutubeKey()) }
     var editingYoutubeKey by remember { mutableStateOf(false) }
@@ -141,6 +151,21 @@ fun SettingsScreen(
                 enhanceAudio = on
                 scope.launch { container.settings.setEnhanceAudio(on) }
             })
+            GroupDivider()
+            SwitchRow("B-roll & motion graphic", "Kartu ayat di atas video, diatur per klip di editor", broll, onCheckedChange = { on ->
+                broll = on
+                scope.launch { container.settings.setBroll(on) }
+            })
+            if (broll) {
+                ChoiceRow("Tema", BrollSettings.THEME_LABELS, brollTheme) { v ->
+                    brollTheme = v
+                    scope.launch { container.settings.setBrollTheme(v) }
+                }
+                ChoiceRow("Cakupan", BrollSettings.COVERAGE_LABELS, brollCoverage) { v ->
+                    brollCoverage = v
+                    scope.launch { container.settings.setBrollCoverage(v) }
+                }
+            }
         }
 
         SettingsGroup("Jadwal & statistik") {

@@ -1,6 +1,12 @@
 package id.clipmi.core.render
 
 import id.clipmi.core.analysis.ClipText
+import id.clipmi.core.broll.BrollAss
+import id.clipmi.core.broll.BrollInput
+import id.clipmi.core.broll.BrollRender
+import id.clipmi.core.broll.BrollSchedule
+import id.clipmi.core.broll.BrollStage
+import id.clipmi.core.broll.BrollTheme
 import id.clipmi.core.php.Php
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -91,10 +97,12 @@ data class ClipSpec(
 }
 
 /** Subtitle untuk pratinjau editor: ASS yang sama dengan render; hook di lapisan sendiri (waktu sejak awal pembuka). */
-data class PreviewTracks(val width: Int, val height: Int, val subs: String, val hook: String?)
+data class PreviewTracks(val width: Int, val height: Int, val subs: String, val hook: String?, val broll: String? = null)
 
 /** Bagian ClipRenderer desktop yang bergantung pada klip: baris relatif, komposisi, dan subtitle render/pratinjau. */
 class ClipRender(private val ass: AssWriter) {
+    /** Pengukur teks yang sama dengan subtitle, untuk tata letak adegan B-roll. */
+    private val measurer: TextMeasurer get() = ass.measurer
 
     fun composition(clip: ClipSpec, source: Pair<Int, Int>? = null): Composition =
         Composition.make(clip.frame, source, clip.effectiveCropPosition(), clip.effectiveZoom(), clip.effectiveCropY(), clip.speakerKeyframes)
@@ -170,7 +178,13 @@ class ClipRender(private val ass: AssWriter) {
     }
 
     /** Subtitle pratinjau editor: sama dengan render; hook terpisah supaya bisa dipilih dan diseret di pratinjau. */
-    fun previewTracks(clip: ClipSpec, composition: Composition, segments: List<SegmentWords>, outroSeconds: Double = clip.outroSeconds ?: 0.0): PreviewTracks {
+    fun previewTracks(
+        clip: ClipSpec,
+        composition: Composition,
+        segments: List<SegmentWords>,
+        outroSeconds: Double = clip.outroSeconds ?: 0.0,
+        broll: BrollInput? = null,
+    ): PreviewTracks {
         val length = clip.outputDuration()
         val lead = clip.leadSeconds()
         val hook = clip.shownHook()
@@ -180,6 +194,29 @@ class ClipRender(private val ass: AssWriter) {
             composition.canvas.height,
             subtitleTrack(clip, composition, relativeLines(clip, segments), length, null),
             hook?.let { hookTrack(clip, composition, it, total, lead) },
+            broll?.let { brollTrack(clip, composition, it) },
         )
+    }
+
+    /**
+     * Adegan B-roll klip sebagai ASS tersendiri (`broll.ass`, digambar di bawah logo, watermark, dan subtitle), waktu
+     * video hasil seperti subtitle. Null bila tidak ada adegan yang tersisa setelah potongan.
+     */
+    fun brollTrack(clip: ClipSpec, composition: Composition, broll: BrollInput): String? {
+        val scenes = BrollSchedule.timed(clip, broll.plan, broll.quran)
+        if (scenes.isEmpty()) return null
+        val stage = BrollStage.of(composition, clip.style, broll.coverage)
+        return BrollAss(stage, BrollTheme.of(broll.theme, clip.style), measurer).build(scenes)
+    }
+
+    /**
+     * B-roll untuk render: `broll.ass`, `broll-still.ass`, `broll-top.ass`, dan bagian diam yang ditempel sebagai frame diam
+     * ([RenderGraph.filter] `stills`). Null bila tidak ada adegan yang tersisa setelah potongan.
+     */
+    fun brollRender(clip: ClipSpec, composition: Composition, broll: BrollInput): BrollRender? {
+        val scenes = BrollSchedule.timed(clip, broll.plan, broll.quran)
+        if (scenes.isEmpty()) return null
+        val stage = BrollStage.of(composition, clip.style, broll.coverage)
+        return BrollAss(stage, BrollTheme.of(broll.theme, clip.style), measurer).buildRender(scenes)
     }
 }

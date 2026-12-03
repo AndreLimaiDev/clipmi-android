@@ -322,6 +322,8 @@ class EditorState(
                     s.clip.subtitleEdited, s.captionStyleId, s.frameStyleId, s.cropPosition, s.cropZoom, s.cropY,
                     s.hook, s.showHookOverlay, s.hookLayout?.toString(), keywords,
                     s.coverTime, s.coverPath, s.coverTitle, s.coverInVideo, s.coverLayout, s.introId, s.outroId,
+                    // B-roll belum bisa diubah di editor ini (panelnya baru di Android): nilai tersimpan dipertahankan.
+                    fresh.broll,
                 )
                 if (speakerBase != null) renderer.speakers.save(entity.id, storedTrack(s))
             }
@@ -341,7 +343,9 @@ class EditorState(
             val spec = spec()
             // Komposisi yang sama dengan render (ukuran sumber hanya untuk mode "fit").
             val render = core.composition(spec, if (spec.frame.mode == "fit" && spec.frame.framesVideo()) sourceSize else null)
-            tracks = core.previewTracks(spec, render, segments)
+            // B-roll klip (diatur di HP Android, ikut lewat sinkron): dibaca dari database supaya selalu terbaru.
+            val broll = renderer.brollInput(repo.db.clips().find(entity.id)?.broll ?: entity.broll)
+            tracks = core.previewTracks(spec, render, segments, broll = broll)
         }
     }
 

@@ -1,5 +1,6 @@
 package id.clipmi.core.render
 
+import id.clipmi.core.broll.BrollStill
 import id.clipmi.core.php.Php
 
 /**
@@ -42,12 +43,27 @@ object RenderGraph {
      * Filtergraph lengkap: bingkai, logo, watermark teks, lalu subtitle (paling atas) ke [v].
      *
      * @param keep ekspresi bagian klip yang tetap ada ([ClipCuts.selectExpression]); null = utuh.
+     * @param broll true = adegan B-roll (`broll.ass`, waktu video hasil) digambar di atas bingkai, di bawah logo,
+     *   watermark, dan subtitle. Bawaan false: graph sama persis dengan desktop.
+     * @param stills bagian diam B-roll ([id.clipmi.core.render.ClipRender.brollRender]): butuh `broll-still.ass` dan,
+     *   bila ada bagian diam sebagian, `broll-top.ass`.
+     * @param xstack FFmpeg punya filter `xstack` (Android, desktop). False = bagian diam ditempel dengan `overlay`
+     *   (FFmpeg iOS belum punya xstack): hasil sama, lebih lambat.
      */
-    fun filter(composition: Composition, inputs: Inputs = Inputs(), keep: String? = null): String {
+    fun filter(
+        composition: Composition,
+        inputs: Inputs = Inputs(),
+        keep: String? = null,
+        broll: Boolean = false,
+        stills: List<BrollStill> = emptyList(),
+        xstack: Boolean = true,
+    ): String {
         var graph = frame(composition, inputs)
 
         // Bagian yang dibuang dilewati setelah bingkai; nomor frame lalu disusun ulang tanpa celah.
         if (keep != null) graph += ",select='$keep',setpts=N/FRAME_RATE/TB"
+
+        if (broll) graph += if (stills.isEmpty()) ",ass=broll.ass:fontsdir=fonts" else brollStills(stills, composition.canvas, xstack)
 
         // Logo dan watermark ditempel sebelum subtitle, jadi subtitle dan bilah judul tetap di atasnya.
         if (inputs.logo != null) {
@@ -69,6 +85,120 @@ object RenderGraph {
         }
 
         return "$graph,ass=subs.ass:fontsdir=fonts[v]"
+    }
+
+    /**
+     * B-roll dengan frame diam (lanjutan rantai tanpa label). `broll.ass` (adegan tanpa lapisan diam; di bagian diam hanya
+     * sudut dan pinggir di luar potongan) digambar dulu, lalu video dicabang: tiap bagian diam mengambil frame pertama di
+     * awalnya, menggambar `broll-still.ass` (lapisan yang diam, buram penuh di area potongan) di atasnya, memotongnya
+     * (kolom tengah + dua kolom samping) dan mengulangnya (`loop`). Cabang utama dipotong per waktu (`trim`): segmen di
+     * luar bagian diam lewat apa adanya; segmen bagian diam disusun ulang dengan `xstack` dari potongan dan ubin frame
+     * utama di luar potongan ([tiles], `crop` tanpa salin); semua segmen disambung lagi dengan `concat`. Bila ada bagian
+     * diam sebagian, `broll-top.ass` (teks yang masih bergerak di atas lapisan diam) digambar sesudahnya.
+     *
+     * Kenapa `xstack`, bukan `overlay`: overlay mencampur alfa per piksel walau potongan buram penuh, dan di ARM campuran
+     * itu tanpa SIMD (uji HP: struktur frame diam +10,6 dtk per 30 dtk klip), plus framesync overlay menyalin frame utama
+     * setiap frame. `xstack` hanya menyalin tiap input ke tempatnya; ubin dan potongan tidak bertumpuk karena xstack
+     * menyalin input secara paralel (urutan tidak dijamin). Overlay sepanjang klip dengan `enable` lebih buruk lagi:
+     * framesync tetap menyalin frame selama input keduanya jalan, walau overlay mati. `format=yuv420p` sebelum `ass`
+     * menyamakan format potongan dengan frame utama. `ass` butuh frame yang bisa ditulis: di belakang `split` frame masih
+     * dipegang cabang lain, jadi FFmpeg menyalinnya tiap frame — karena itu `broll.ass` digambar sebelum `split`.
+     *
+     * `concat` menaksir panjang segmen dari pts frame terakhir × n/(n−1), dengan anggapan segmen mulai di 0. Segmen
+     * berikutnya dimulai dari 0 (tepat untuk video ber-fps tetap); segmen pertama tetap ber-pts asli supaya video tidak
+     * bergeser terhadap audio, dengan galat pts frame pertama / (n−1) — sepersekian milidetik (uji PC: 0,125 ms). Pada
+     * video fps variabel batas segmen bisa bergeser kurang dari satu frame. Galat ini hanya mengenai yang digambar
+     * sesudah `concat` (`broll-top.ass`, subtitle); `broll.ass` memakai waktu asli. Tiap segmen berisi banyak frame
+     * (bagian diam ≥ 1 dtk; bagian diam sebagian langsung disambung bagian diam penuh, celah lain ≥ 0,7 dtk karena
+     * pudar).
+     */
+    private fun brollStills(stills: List<BrollStill>, canvas: Composition.Canvas, xstack: Boolean): String {
+        val ordered = stills.sortedBy { it.start }
+        val branches = ordered.indices.joinToString("") { "[brs$it]" }
+        val out = StringBuilder(",ass=broll.ass:fontsdir=fonts,split=${ordered.size + 1}[brm]$branches")
+        ordered.forEachIndexed { i, still ->
+            val parts = still.pieces.indices.joinToString("") { "[brs${i}_$it]" }
+            out.append(";[brs$i]trim=start=${stillTime(still.start)},trim=end_frame=1,format=yuv420p,ass=broll-still.ass:fontsdir=fonts")
+            // Overlay yuv420 hanya menerima potongan YUVA: diubah sekali sebelum loop (alfa penuh).
+            out.append(if (xstack) ",setpts=PTS-STARTPTS" else ",format=yuva420p,setpts=PTS-STARTPTS")
+            out.append(if (still.pieces.size > 1) ",split=${still.pieces.size}$parts" else parts)
+            still.pieces.forEachIndexed { j, p ->
+                out.append(";[brs${i}_$j]crop=${p.width}:${p.height}:${p.x}:${p.y},loop=loop=-1:size=1:start=0[brp${i}_$j]")
+            }
+        }
+
+        // Segmen berurutan: celah sebelum bagian diam pertama, bagian diam, celah, ..., sisa sampai akhir klip.
+        // Celah kosong (bagian diam di detik 0 atau bersambung) dilewati.
+        val segments = mutableListOf<String>()
+        var previous: String? = null
+        ordered.forEachIndexed { i, still ->
+            val start = stillTime(still.start)
+            val end = stillTime(still.end)
+            // Segmen pertama tetap ber-pts asli (frame pertama bisa > 0 setelah -ss), supaya video tidak bergeser
+            // terhadap audio; concat memulai segmen berikutnya tepat setelahnya.
+            if (previous == null && still.start > 0) segments += "trim=end=$start"
+            else if (previous != null && start != previous) segments += "trim=start=$previous:end=$start,setpts=PTS-STARTPTS"
+            previous = end
+            if (!xstack) {
+                val overlays = still.pieces.indices.joinToString("") { j ->
+                    val p = still.pieces[j]
+                    (if (j == 0) "" else "[brw${i}_$j];[brw${i}_$j]") + "[brp${i}_$j]overlay=${p.x}:${p.y}:shortest=1:format=yuv420"
+                }
+                segments += "trim=start=$start:end=$end,setpts=PTS-STARTPTS[brw$i];[brw$i]$overlays"
+                return@forEachIndexed
+            }
+            val tiles = tiles(still.pieces, canvas.width, canvas.height)
+            require(tiles.isNotEmpty()) { "potongan frame diam menutup seluruh layar" }
+            val segment = StringBuilder("trim=start=$start:end=$end,setpts=PTS-STARTPTS")
+            if (tiles.size > 1) segment.append(",split=${tiles.size}").append(tiles.indices.joinToString("") { "[brt${i}_$it]" })
+            else segment.append("[brt${i}_0]")
+            tiles.forEachIndexed { k, t -> segment.append(";[brt${i}_$k]crop=${t.width}:${t.height}:${t.x}:${t.y}[brq${i}_$k]") }
+            segment.append(";")
+            tiles.indices.forEach { segment.append("[brq${i}_$it]") }
+            still.pieces.indices.forEach { segment.append("[brp${i}_$it]") }
+            val layout = (tiles + still.pieces).joinToString("|") { "${it.x}_${it.y}" }
+            segment.append("xstack=inputs=${tiles.size + still.pieces.size}:layout=$layout:shortest=1")
+            segments += segment.toString()
+        }
+        segments += "trim=start=$previous,setpts=PTS-STARTPTS"
+
+        out.append(";[brm]split=${segments.size}")
+        segments.indices.forEach { out.append("[brg$it]") }
+        segments.forEachIndexed { k, segment -> out.append(";[brg$k]$segment[brc$k]") }
+        out.append(";")
+        segments.indices.forEach { out.append("[brc$it]") }
+        out.append("concat=n=${segments.size}:v=1:a=0")
+        if (ordered.any { it.partial }) out.append(",ass=broll-top.ass:fontsdir=fonts")
+        return out.toString()
+    }
+
+    /**
+     * Kotak-kotak tanpa tumpang tindih yang menutup layar [width]×[height] di luar [pieces]: sel kisi di batas potongan,
+     * digabung mendatar per pita baris (urut dari atas ke bawah, kiri ke kanan).
+     */
+    internal fun tiles(pieces: List<Rect>, width: Int, height: Int): List<Rect> {
+        val xs = (listOf(0, width) + pieces.flatMap { listOf(it.x, it.x + it.width) }).filter { it in 0..width }.distinct().sorted()
+        val ys = (listOf(0, height) + pieces.flatMap { listOf(it.y, it.y + it.height) }).filter { it in 0..height }.distinct().sorted()
+        val result = mutableListOf<Rect>()
+        for ((y0, y1) in ys.zipWithNext()) {
+            var run: Int? = null
+            for ((x0, x1) in xs.zipWithNext()) {
+                val covered = pieces.any { x0 >= it.x && x1 <= it.x + it.width && y0 >= it.y && y1 <= it.y + it.height }
+                if (!covered && run == null) run = x0
+                if (covered && run != null) {
+                    result += Rect(run, y0, x0 - run, y1 - y0)
+                    run = null
+                }
+            }
+            run?.let { result += Rect(it, y0, width - it, y1 - y0) }
+        }
+        return result
+    }
+
+    /** Detik dengan dua desimal (waktu ASS), tanpa pemisah ribuan. */
+    private fun stillTime(value: Double): String {
+        val cs = Php.roundInt(value * 100)
+        return "${cs / 100}.${(cs % 100).toString().padStart(2, '0')}"
     }
 
     /** Tata letak bingkai tanpa subtitle, sebagai filtergraph yang diakhiri rantai filter terbuka. */

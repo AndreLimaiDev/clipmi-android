@@ -62,6 +62,7 @@ class LabWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
                 "render_media3" -> RenderLab(ctx, log).media3(params)
                 "render_ffmpeg" -> RenderLab(ctx, log).ffmpeg(params)
                 "audio_ffmpeg" -> RenderLab(ctx, log).audioOnly(params)
+                "broll" -> RenderLab(ctx, log).broll(params)
                 "prompt" -> {
                     // Prompt project ditulis ke lab/prompts untuk dibandingkan dengan PromptBuilder desktop.
                     val id = params.getValue("project").toLong()

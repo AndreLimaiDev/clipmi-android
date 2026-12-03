@@ -1,6 +1,9 @@
 package id.clipmi.android.domain
 
 import id.clipmi.core.analysis.PromptStyle
+import id.clipmi.core.broll.BrollInput
+import id.clipmi.core.broll.BrollSettings
+import id.clipmi.core.broll.QuranText
 import id.clipmi.core.analysis.PromptStyles
 import id.clipmi.android.data.SettingDao
 import id.clipmi.android.security.SecretStore
@@ -123,6 +126,23 @@ class Settings(private val dao: SettingDao, private val secrets: SecretStore) {
     suspend fun setEnhanceAudio(enabled: Boolean) = dao.put(KEY_ENHANCE_AUDIO, if (enabled) "1" else "0")
 
     suspend fun setAutoAnalyze(enabled: Boolean) = dao.put(KEY_AI_AUTO, if (enabled) "1" else "0")
+
+    /** B-roll & motion graphic (bawaan mati), tema dan cakupan bawaannya; kunci sama dengan iPhone/desktop. */
+    suspend fun broll(): Boolean = dao.get(BrollSettings.KEY_ENABLED) == "1"
+
+    suspend fun setBroll(enabled: Boolean) = dao.put(BrollSettings.KEY_ENABLED, if (enabled) "1" else "0")
+
+    suspend fun brollTheme(): String = BrollSettings.theme(dao.get(BrollSettings.KEY_THEME))
+
+    suspend fun setBrollTheme(theme: String) = dao.put(BrollSettings.KEY_THEME, BrollSettings.theme(theme))
+
+    suspend fun brollCoverage(): String = BrollSettings.coverage(dao.get(BrollSettings.KEY_COVERAGE))
+
+    suspend fun setBrollCoverage(coverage: String) = dao.put(BrollSettings.KEY_COVERAGE, BrollSettings.coverage(coverage))
+
+    /** Masukan B-roll klip dengan rencana [broll]; null bila B-roll mati atau klip tanpa adegan. */
+    suspend fun brollInput(broll: String?, quran: QuranText?): BrollInput? =
+        BrollInput.of(broll(), broll, brollTheme(), brollCoverage(), quran)
 
     /** Template prompt (null = bawaan desktop) dan batas panjang prompt per bagian (token). */
     suspend fun promptTemplate(): String? = dao.get(KEY_PROMPT_TEMPLATE)?.takeIf { it.isNotBlank() }

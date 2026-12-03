@@ -30,6 +30,7 @@ import id.clipmi.core.render.SubtitleLine
 import id.clipmi.core.render.Fonts
 import id.clipmi.core.render.FrameStyle
 import id.clipmi.core.render.RenderGraph
+import id.clipmi.core.broll.QuranText
 import id.clipmi.core.render.SegmentWords
 import id.clipmi.core.render.SpeakerTrack
 import id.clipmi.core.render.SubtitleEdits
@@ -161,6 +162,9 @@ class Renderer(
 
     fun fontsDir(): File = AssRenderer.installFonts(context)
 
+    /** Data ayat untuk kartu B-roll (dimuat sekali); panggil di luar thread utama. */
+    fun quran(): QuranText? = QuranAssets.load(context)
+
     /** Ukuran sumber hanya diperlukan untuk video utuh yang dibingkai (`ClipRenderer::sourceSize` desktop). */
     private fun sourceSize(frame: FrameStyle, video: File): Pair<Int, Int>? = if (frame.mode == "fit" && frame.framesVideo()) MediaInfo.videoSize(video) else null
 
@@ -233,9 +237,18 @@ class Renderer(
                 core, spec, composition, workDir, core.relativeLines(spec, segments(clip.projectId)), length,
                 if (hookAfterJoin) null else hook, hookLayout = spec.hookLayout(),
             )
+            // B-roll (kartu ayat dkk.) di atas video, di bawah logo/watermark/subtitle; tanpa adegan graph tidak berubah.
+            // Bagian diam adegan ditempel sebagai frame diam (jauh lebih ringan daripada libass per frame).
+            val broll = settings.brollInput(clip.broll, quran())?.let { core.brollRender(spec, composition, it) }
+            broll?.let {
+                File(workDir, "broll.ass").writeText(it.ass)
+                File(workDir, "broll-still.ass").writeText(it.still)
+                File(workDir, "broll-top.ass").writeText(it.top)
+            }
 
             // Klip (bingkai dan subtitle) berakhir di label [joined]; intro/outro dan sampul disusun sesudahnya.
-            var filter = RenderGraph.filter(composition, inputs, keep).removeSuffix("[v]") + "[joined]"
+            var filter = RenderGraph.filter(composition, inputs, keep, broll = broll != null, stills = broll?.stills.orEmpty())
+                .removeSuffix("[v]") + "[joined]"
             val cover = if (clip.hasCover) coverFile(clip, project) else null
             var next = imageArgs.count { it == "-i" } + 1
             var coverInput: Int? = null

@@ -14,6 +14,9 @@ expect fun createDirectory(path: String)
 
 expect fun nowMillis(): Long
 
+/** FFmpeg platform ini punya filter `xstack` (desktop: semua filter; iOS: daftar terbatas di clipmi-ios-native). */
+expect val ffmpegHasXstack: Boolean
+
 /** Ukuran file dalam byte, 0 bila tidak ada. */
 expect fun fileSize(path: String): Long
 

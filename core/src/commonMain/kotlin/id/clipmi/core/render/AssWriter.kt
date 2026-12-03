@@ -66,7 +66,7 @@ internal fun pregSplitSpaces(text: String): List<String> = text.split(WordTimer.
  * Ukuran gaya ditentukan untuk layar 9:16 selebar 1080; untuk rasio lain ukuran huruf, garis tepi, dan margin ikut
  * diskalakan.
  */
-class AssWriter(private val measurer: TextMeasurer = TextMeasurer { _, _, _ -> 0.0 }) {
+class AssWriter(internal val measurer: TextMeasurer = TextMeasurer { _, _, _ -> 0.0 }) {
 
     /**
      * Semua waktu di [lines] (termasuk waktu per kata) relatif terhadap awal klip.

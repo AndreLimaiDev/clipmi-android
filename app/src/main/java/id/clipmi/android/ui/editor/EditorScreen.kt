@@ -144,9 +144,11 @@ private fun Editor(container: AppContainer, state: EditorState, onClose: () -> U
     val scope = rememberCoroutineScope()
     val notifier = LocalNotifier.current
     val c = ClipMi.colors
-    // 0 Potong, 1 Crop, 2 Gaya, 3 Hook, 4 Sampul.
+    // 0 Potong, 1 Crop, 2 Gaya, 3 Hook, 4 Sampul, 5 B-roll.
     var tab by rememberSaveable { mutableStateOf(0) }
-    if (tab !in TABS.indices) tab = 0
+    // Tab B-roll (5) hanya bila B-roll menyala di Pengaturan.
+    val tabs = if (state.brollEnabled) TABS + EditorTab("B-roll", ClipMiIcons.Book) else TABS
+    if (tab !in tabs.indices) tab = 0
     val player = remember { ExoPlayer.Builder(context).build() }
     // Disimpan supaya memutar layar (tegak ↔ miring) tidak mengembalikan video ke awal klip.
     var position by rememberSaveable { mutableDoubleStateOf(state.snapshot.clip.startTime) }
@@ -283,12 +285,13 @@ private fun Editor(container: AppContainer, state: EditorState, onClose: () -> U
                     2 -> StylePanel(state)
                     3 -> HookPanel(state)
                     4 -> CoverPanel(state, position)
+                    5 -> BrollPanel(state, position, seek)
                 }
             }
             // Saat mengetik, deretan tab disembunyikan supaya kolom isian dan bilah alatnya tidak tertutup.
             val keyboardOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
             if (!keyboardOpen) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                TABS.forEachIndexed { i, item ->
+                tabs.forEachIndexed { i, item ->
                     val active = tab == i
                     Column(
                         Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Tab) { tab = i }.padding(vertical = 4.dp),

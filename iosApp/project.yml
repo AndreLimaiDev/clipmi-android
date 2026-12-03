@@ -29,6 +29,10 @@ targets:
       - path: ../app/src/main/assets/fonts
         type: folder
         buildPhase: resources
+      # Teks Al-Qur'an dan terjemahan Tanzil (kartu ayat B-roll), di bundle sebagai folder quran/.
+      - path: ../app/src/main/assets/quran
+        type: folder
+        buildPhase: resources
       # Font antarmuka Plus Jakarta Sans (res/font Android), di bundle sebagai folder font/.
       - path: ../app/src/main/res/font
         type: folder

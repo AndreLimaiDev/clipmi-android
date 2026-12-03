@@ -7,6 +7,7 @@ import id.clipmi.android.data.AppDatabase
 import id.clipmi.android.data.CaptionStyleEntity
 import id.clipmi.android.data.CorrectionEntryEntity
 import id.clipmi.android.data.FrameStyleEntity
+import id.clipmi.core.settings.PackBroll
 import id.clipmi.core.settings.PackPreview
 import id.clipmi.core.settings.ParsedPack
 import id.clipmi.core.settings.TeamPack
@@ -61,6 +62,8 @@ class TeamPacks(
             put("exported_at", OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
             put("prompt_template", settings.promptTemplate())
             put("prompt_max_tokens", settings.promptMaxTokens())
+            // Kunci tambahan ClipMI HP (desktop lama mengabaikannya; VERSION tetap 1).
+            put("broll", TeamPack.brollJson(PackBroll(settings.broll(), settings.brollTheme(), settings.brollCoverage())))
             put("caption_styles", buildJsonArray { styles.captionStyles().forEach { add(captionJson(it)) } })
             put("frame_styles", buildJsonArray { styles.frameStyles().forEach { add(frameJson(it)) } })
             put(
@@ -137,6 +140,11 @@ class TeamPacks(
         db.withTransaction {
             if (pack.promptTemplate != null || pack.promptMaxTokens != null) {
                 settings.savePrompt(pack.promptTemplate ?: settings.promptTemplate(), pack.promptMaxTokens?.toInt() ?: settings.promptMaxTokens())
+            }
+            pack.broll?.let { b ->
+                settings.setBroll(b.enabled)
+                settings.setBrollTheme(b.theme)
+                settings.setBrollCoverage(b.coverage)
             }
             var defaultCaption: Long? = null
             for (data in pack.captionStyles) {

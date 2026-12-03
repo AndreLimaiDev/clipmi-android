@@ -3,6 +3,8 @@ package id.clipmi.ios
 import id.clipmi.core.analysis.ClipImporter
 import id.clipmi.core.analysis.ChatPaste
 import id.clipmi.android.ui.components.SwitchRow
+import id.clipmi.android.ui.components.ChoiceRow
+import id.clipmi.core.broll.BrollSettings
 import id.clipmi.android.ui.components.ScreenFrame
 import id.clipmi.android.ui.components.ReadableWidth
 import id.clipmi.android.ui.components.isSideBySide
@@ -385,6 +387,16 @@ private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: Medi
     val scope = rememberCoroutineScope()
     var enhanceAudio by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { enhanceAudio = repo.db.settings().get(IosRenderer.KEY_ENHANCE_AUDIO) == "1" }
+    // B-roll: kunci sama dengan Android (adegan diatur di editor HP Android, ikut lewat sinkron).
+    var broll by remember { mutableStateOf(false) }
+    var brollTheme by remember { mutableStateOf(BrollSettings.DEFAULT_THEME) }
+    var brollCoverage by remember { mutableStateOf(BrollSettings.DEFAULT_COVERAGE) }
+    LaunchedEffect(Unit) {
+        val s = repo.db.settings()
+        broll = s.get(BrollSettings.KEY_ENABLED) == "1"
+        brollTheme = BrollSettings.theme(s.get(BrollSettings.KEY_THEME))
+        brollCoverage = BrollSettings.coverage(s.get(BrollSettings.KEY_COVERAGE))
+    }
     var editingYoutubeKey by remember { mutableStateOf(false) }
     if (editingYoutubeKey) YoutubeKeySheet(settings, hasYoutubeKey, onDone = { editingYoutubeKey = false; hasYoutubeKey = settings.youtubeKey() != null })
     LazyColumn(
@@ -419,6 +431,21 @@ private fun SettingsScreen(repo: Repository, settings: IosSettings, engine: Medi
                     enhanceAudio = on
                     scope.launch { repo.db.settings().put(IosRenderer.KEY_ENHANCE_AUDIO, if (on) "1" else "0") }
                 })
+                GroupDivider()
+                SwitchRow("B-roll & motion graphic", "Kartu ayat di atas video (diatur di editor HP Android)", broll, onCheckedChange = { on ->
+                    broll = on
+                    scope.launch { repo.db.settings().put(BrollSettings.KEY_ENABLED, if (on) "1" else "0") }
+                })
+                if (broll) {
+                    ChoiceRow("Tema", BrollSettings.THEME_LABELS, brollTheme) { v ->
+                        brollTheme = v
+                        scope.launch { repo.db.settings().put(BrollSettings.KEY_THEME, v) }
+                    }
+                    ChoiceRow("Cakupan", BrollSettings.COVERAGE_LABELS, brollCoverage) { v ->
+                        brollCoverage = v
+                        scope.launch { repo.db.settings().put(BrollSettings.KEY_COVERAGE, v) }
+                    }
+                }
             }
         }
         item {
