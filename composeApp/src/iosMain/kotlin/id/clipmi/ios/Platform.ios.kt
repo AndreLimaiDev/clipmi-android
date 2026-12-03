@@ -94,4 +94,4 @@ actual fun videoEncoders(): List<List<String>> = listOf(
     listOf("-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p"),
 )
 
-actual val ffmpegHasXstack: Boolean = false
+actual val ffmpegHasXstack: Boolean = true

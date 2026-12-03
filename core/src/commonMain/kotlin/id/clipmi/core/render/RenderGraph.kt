@@ -47,8 +47,8 @@ object RenderGraph {
      *   watermark, dan subtitle. Bawaan false: graph sama persis dengan desktop.
      * @param stills bagian diam B-roll ([id.clipmi.core.render.ClipRender.brollRender]): butuh `broll-still.ass` dan,
      *   bila ada bagian diam sebagian, `broll-top.ass`.
-     * @param xstack FFmpeg punya filter `xstack` (Android, desktop). False = bagian diam ditempel dengan `overlay`
-     *   (FFmpeg iOS belum punya xstack): hasil sama, lebih lambat.
+     * @param xstack FFmpeg punya filter `xstack` (Android, desktop, iOS sejak ClipMIFFmpeg v4). False = bagian diam
+     *   ditempel dengan `overlay` (FFmpeg tanpa xstack): hasil sama, lebih lambat.
      */
     fun filter(
         composition: Composition,

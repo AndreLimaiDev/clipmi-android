@@ -67,8 +67,8 @@ jobs:
         working-directory: iosApp
         env:
           GH_TOKEN: ${{ github.token }}
-          NATIVE_TAG: v3
-          NATIVE_SHA256: 226b469f88f9cd4353a7afae4819e4bfb8dcd2ee2a185f7300e8ce756f7ab2b5
+          NATIVE_TAG: v4
+          NATIVE_SHA256: 9627dcd0b6760cfe4026fbc43e4bba98eaba9fec40e6a9a1d7a1379f96e09b12
         run: |
           set -euo pipefail
           gh release download "$NATIVE_TAG" -R AndreLimaiDev/clipmi-ios-native -p 'ClipMIFFmpeg.xcframework.zip*' -D /tmp/native

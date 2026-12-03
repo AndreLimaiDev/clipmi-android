@@ -250,7 +250,7 @@ class BrollAyahTest {
         assertTrue("[brq0_${tiles.size - 1}][brp0_0][brp0_1][brp0_2]xstack=" in graph)
         assertTrue(graph.endsWith(";[brc0][brc1][brc2][brc3]concat=n=4:v=1:a=0,ass=broll-top.ass:fontsdir=fonts,ass=subs.ass:fontsdir=fonts[v]"))
         assertFalse("overlay=" in graph.substringAfter("[brm]") || "yuva" in graph.substringAfter("split=3[brm]") || "enable=" in graph || "tpad" in graph)
-        // FFmpeg tanpa xstack (iOS): potongan YUVA ditempel overlay, segmen dan ASS sama.
+        // FFmpeg tanpa xstack: potongan YUVA ditempel overlay, segmen dan ASS sama.
         val overlay = RenderGraph.filter(composition, broll = true, stills = broll.stills, xstack = false)
         assertEquals(6, Regex("overlay=\\d+:\\d+:shortest=1:format=yuv420").findAll(overlay).count())
         assertEquals(2, Regex(",format=yuva420p,setpts=PTS-STARTPTS").findAll(overlay).count())

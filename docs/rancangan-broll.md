@@ -295,9 +295,9 @@ karena layarnya masih terpisah.
       Bagian diam kini disusun dengan `xstack` (salin saja) dari potongan + ubin frame utama di luar potongan
       (`RenderGraph.tiles`, `crop` tanpa salin). Ubin tidak boleh bertumpuk: xstack menyalin input secara paralel,
       urutan tidak dijamin (uji bertumpuk: potongan tertimpa). Hasil identik dengan overlay (PSNR inf, pts sama).
-      FFmpeg Android dibangun ulang dengan `xstack` (`native/ffmpeg-config.sh`); desktop sudah punya. FFmpeg iOS
-      (`clipmi-ios-native`) belum: iOS tetap memakai overlay (`RenderGraph.filter(xstack = false)`,
-      `ffmpegHasXstack`) sampai xcframework-nya dibangun ulang.
+      FFmpeg Android dibangun ulang dengan `xstack` (`native/ffmpeg-config.sh`); desktop sudah punya; FFmpeg iOS
+      sejak ClipMIFFmpeg v4 (`clipmi-ios-native`, 4 Des 2026). Jalur overlay (`RenderGraph.filter(xstack = false)`,
+      `ffmpegHasXstack`) tinggal cadangan untuk FFmpeg tanpa xstack.
   - Mi 8 Lite (`rc`, gelap + area, 30 dtk dua kartu, 4 Des 2026): tanpa 106,5 dtk, struktur (ASS kosong) 106,0 —
     struktur kini gratis —, diam sebagian **122,0 (+14,5%)**, lengkap 151,2 (+42%). Tambahan B-roll turun 65% dari
     ASS lengkap (sebelumnya segmen +22%). Hasil HP: 720 frame dan durasi sama dengan lengkap, PSNR rata-rata 58,4 dB
